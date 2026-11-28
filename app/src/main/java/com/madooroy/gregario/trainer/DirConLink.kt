@@ -138,7 +138,7 @@ class DirConLink(
     @Volatile private var stopping = false
     /** [start] was called while a stop was finishing: start again once it has. */
     @Volatile private var startAfterStop = false
-    @Volatile private var runToken = 0
+    private val runToken = java.util.concurrent.atomic.AtomicInteger()
     private val replies = LinkedBlockingQueue<IntArray>()   // control point answers: [op, result]
     private val controlLock = Any()
 
@@ -150,7 +150,7 @@ class DirConLink(
         // tablet, which is Grupetto (review).
         if (host.isBlank()) { message = "No address"; return }
         running = true
-        val token = ++runToken
+        val token = runToken.incrementAndGet()
         thread = Thread({ run(token) }, "gregario-dircon").apply { isDaemon = true; start() }
         if (!readOnly) controlThread = Thread(::controlLoop, "gregario-dircon-control").apply { isDaemon = true; start() }
     }
@@ -173,6 +173,9 @@ class DirConLink(
             running = false
             thread = null; controlThread = null
             closeSocket(); reader?.interrupt(); runCatching { reader?.join(1_000) }
+            // After the wait: a reader that finished has tidied up already; one still stuck in connect is now stale
+            // and leaves when connect returns, without touching a new reader's state (Codex review).
+            runToken.incrementAndGet()
             stopping = false
             if (startAfterStop) { startAfterStop = false; start() }
         }, "gregario-dircon-stop").apply { isDaemon = true; start() }
@@ -318,14 +321,17 @@ class DirConLink(
     // ---- connection ----
 
     /**
-     * [token]: this reader's start. A reader stuck in connect when a stop and a new start went by (the stop waits only
-     * 1 s, connect takes up to 1.5 s) leaves instead of running beside the new one (Fable review).
+     * [token]: this reader's start. A reader stuck in connect when a stop (and maybe a new start) went by (the stop waits
+     * only 1 s, connect takes up to 1.5 s) closes its own socket and leaves without touching the link's shared state,
+     * instead of running beside the new reader (Fable and Codex reviews).
      */
     private fun run(token: Int) {
-        while (running && !stopping && token == runToken) {
+        while (running && !stopping && token == runToken.get()) {
+            var s: Socket? = null
             try {
-                val s = Socket()
+                s = Socket()
                 s.connect(InetSocketAddress(host, port), 1_500)
+                if (token != runToken.get()) return   // stopped while connecting: the finally below closes only this socket
                 s.tcpNoDelay = true
                 // Nothing for [readTimeoutMs] = the connection is dead (Nov 26: an SS2K's Wi-Fi dropped and came back
                 // with the socket silently dead; it took 85 s and a reset to notice). Bike data arrives every second.
@@ -344,12 +350,14 @@ class DirConLink(
             } catch (e: IOException) {
                 if (running && connected) log("DirCon connection lost: ${e.message}")
             } finally {
-                if (connected) lostAt = clock()
-                connected = false
-                haveControl = false; ergOn = false; targetWatts = 0; applied = null
-                if (!holdsAfterDisconnect) desired = null
-                if (!holdsAfterDisconnect) owed = false   // Grupetto lets go of a client that leaves; an SS2K doesn't
-                closeSocket()
+                if (token == runToken.get()) {
+                    if (connected) lostAt = clock()
+                    connected = false
+                    haveControl = false; ergOn = false; targetWatts = 0; applied = null
+                    if (!holdsAfterDisconnect) desired = null
+                    if (!holdsAfterDisconnect) owed = false   // Grupetto lets go of a client that leaves; an SS2K doesn't
+                    closeSocket()
+                } else runCatching { s?.close() }   // a stale reader: the link belongs to the new one (or to nobody)
             }
             if (running) try { Thread.sleep(retryMs) } catch (_: InterruptedException) { }
         }
