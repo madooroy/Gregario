@@ -985,6 +985,7 @@ class Gregario private constructor(private val app: android.app.Application) {
                         s.tick(now, pedaling(), smp?.power ?: 0f, smp?.cadence ?: 0f,
                             heartRate()?.toFloat(), wallBase + now, speedMph(), smp?.resistance, ergNow(s), dataOk = smp != null)
                         afterTick(s)
+                        link.refreshOwed()    // a steady block sends no new target: keep the hand-back stamp fresh
                         publish()
                     }
                     // No workout open: a panel left up overnight (or opened at boot, small) fetches the new day by itself.

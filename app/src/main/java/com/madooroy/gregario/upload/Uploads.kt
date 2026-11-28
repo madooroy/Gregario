@@ -340,7 +340,9 @@ class UploadQueue(private val dir: File) {
                 }
                 save(r)
             }
-            if (r.icuDone && !r.stravaDone && !r.stravaFailed) {
+            // Strava goes ahead once intervals.icu is done, or has refused the ride for good (Fable review: a refused
+            // ride never reached Strava either).
+            if ((r.icuDone || r.icuFailed) && !r.stravaDone && !r.stravaFailed) {
                 r = if (strava == null || !strava.configured)
                     r.copy(stravaFailed = true, error = listOfNotNull(r.error, "Strava not connected").joinToString(" · "))
                 else r.copy(strava = strava.upload(fit(r.id), "gregario-${r.id}", r.name, r.description) ?: "duplicate")
@@ -350,7 +352,7 @@ class UploadQueue(private val dir: File) {
             // A refused sign-in waits for the key or connection to be fixed instead of failing for good (review U3).
             val permanent = e is UploadException && !e.retry && !e.signIn
             r = r.copy(error = e.message ?: e.javaClass.simpleName,
-                icuFailed = r.icuFailed || (permanent && !r.icuDone), stravaFailed = r.stravaFailed || (permanent && r.icuDone))
+                icuFailed = r.icuFailed || (permanent && !r.icuDone), stravaFailed = r.stravaFailed || (permanent && (r.icuDone || r.icuFailed)))
             save(r)
         }
         r

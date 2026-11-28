@@ -115,17 +115,30 @@ class DirConLink(
     @Volatile private var inFlight = false
     /** Guards [desired]/[applied]/[targetWatts] set by the session against a shift taken on the reader thread. */
     private val stateLock = Any()
+    // While owed, the saved stamp is refreshed at most once a minute as targets go out, so the 10-minute window for
+    // handing back after a crash counts from Gregario's last target, not from when the ERG began (Fable review: after a
+    // 40-min ride the stamp was 40 minutes old and the hand-back was skipped). 0: the first target after a start stamps.
+    @Volatile private var owedStampedAt = 0L
     /**
      * A target went to the bike and has not been handed back yet (review: an SS2K was left holding ERG after a reconnect,
      * after failed writes, or when the hand-back raced the shutdown). Set when a target is sent; cleared only when the
      * hand-back is answered, another app holds the bike, or the bike let go by itself (knob; Grupetto on disconnect).
      */
     @Volatile private var owed = owedAtStart
-        set(v) { if (field != v) { field = v; if (holdsAfterDisconnect) runCatching { onOwed(v) } } }
+        set(v) {
+            val restamp = v && field && clock() - owedStampedAt >= OWED_RESTAMP_MS
+            if (field != v || restamp) {
+                field = v; owedStampedAt = clock()
+                if (holdsAfterDisconnect) runCatching { onOwed(v) }
+            }
+        }
+    /** While a hand-back is owed, keeps its saved time fresh (at most one write a minute); called by the ride loop. */
+    fun refreshOwed() { if (owed) owed = true }
     /** [stop] is handing the bike back: no reconnecting, and the reader keeps reading so the answer arrives. */
     @Volatile private var stopping = false
     /** [start] was called while a stop was finishing: start again once it has. */
     @Volatile private var startAfterStop = false
+    @Volatile private var runToken = 0
     private val replies = LinkedBlockingQueue<IntArray>()   // control point answers: [op, result]
     private val controlLock = Any()
 
@@ -137,7 +150,8 @@ class DirConLink(
         // tablet, which is Grupetto (review).
         if (host.isBlank()) { message = "No address"; return }
         running = true
-        thread = Thread(::run, "gregario-dircon").apply { isDaemon = true; start() }
+        val token = ++runToken
+        thread = Thread({ run(token) }, "gregario-dircon").apply { isDaemon = true; start() }
         if (!readOnly) controlThread = Thread(::controlLoop, "gregario-dircon-control").apply { isDaemon = true; start() }
     }
 
@@ -303,8 +317,12 @@ class DirConLink(
 
     // ---- connection ----
 
-    private fun run() {
-        while (running && !stopping) {
+    /**
+     * [token]: this reader's start. A reader stuck in connect when a stop and a new start went by (the stop waits only
+     * 1 s, connect takes up to 1.5 s) leaves instead of running beside the new one (Fable review).
+     */
+    private fun run(token: Int) {
+        while (running && !stopping && token == runToken) {
             try {
                 val s = Socket()
                 s.connect(InetSocketAddress(host, port), 1_500)
@@ -452,6 +470,8 @@ class DirConLink(
     }
 
     companion object {
+        /** While a hand-back is owed, how often its saved time is refreshed. */
+        const val OWED_RESTAMP_MS = 60_000L
         const val PORT = 8081
         const val MAX_WATTS = 2000
         private const val FRESH_MS = 1_500L

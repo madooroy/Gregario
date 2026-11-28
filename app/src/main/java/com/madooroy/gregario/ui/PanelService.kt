@@ -26,6 +26,8 @@ import com.madooroy.gregario.PanelPlacement
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -39,6 +41,7 @@ class PanelService : Service() {
     private var windowManager: WindowManager? = null
     private var panelView: ComposeView? = null
     private var placementJob: Job? = null
+    private var awakeJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -138,6 +141,15 @@ class PanelService : Service() {
                 if (dragFrom == null) { place(p); runCatching { wm.updateViewLayout(view, params) } }
             }
         }
+        // During a workout the screen stays on (and with it the tablet awake): away from a Peloton class nothing else
+        // keeps it on, and a sleeping tablet stops the ride loop while the bike holds its last target (Fable review).
+        awakeJob = window.lifecycleScope.launch {
+            gregario.state.map { it.snap?.state in RIDING }.distinctUntilChanged().collect { riding ->
+                val flags = if (riding) params.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
+                else params.flags and LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
+                if (flags != params.flags) { params.flags = flags; runCatching { wm.updateViewLayout(view, params) } }
+            }
+        }
         gregario.attach()
     }
 
@@ -145,6 +157,7 @@ class PanelService : Service() {
         // End any workout and hand the bike back to Grupetto before the panel goes.
         if (panelView != null) Gregario.get(application).detach()
         placementJob?.cancel(); placementJob = null
+        awakeJob?.cancel(); awakeJob = null
         panelView?.let { v -> windowManager?.let { runCatching { it.removeViewImmediate(v) } } }
         panelView = null
     }
@@ -159,6 +172,9 @@ class PanelService : Service() {
     }
 
     companion object {
+        /** Workout states that keep the screen on. */
+        private val RIDING = setOf(com.madooroy.gregario.workout.WorkoutPlayer.State.Countdown,
+            com.madooroy.gregario.workout.WorkoutPlayer.State.Running, com.madooroy.gregario.workout.WorkoutPlayer.State.Paused)
         private const val CHANNEL = "gregario_panel"
         private const val NOTIFICATION_ID = 4401
         private const val ACTION_CLOSE = "com.madooroy.gregario.CLOSE_PANEL"

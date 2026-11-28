@@ -223,7 +223,9 @@ class WorkoutSession(workout: Workout, ftp: Int, private val bike: ErgSink, priv
         val ramp = player.test?.ramp
         if (ramp != null && player.state == WorkoutPlayer.State.Running && player.inRamp() &&
             player.workout.stepIndexAt(player.elapsedExact) >= ramp.first + 2) {
-            rampLow = if (!pedaling || cadence < RAMP_FAIL_RPM) rampLow + dt else 0.0
+            // A gap in the bike data (no reading: cadence comes in as 0) is not the rider giving out: hold the count
+            // until the data is back (Fable review: a 3-s Wi-Fi blip ended a ramp test for good).
+            rampLow = if (!dataOk) rampLow else if (!pedaling || cadence < RAMP_FAIL_RPM) rampLow + dt else 0.0
             if (rampLow >= RAMP_FAIL_SECS) endRamp("Ramp test over (cadence dropped) · cool down")
         } else rampLow = 0.0
 
