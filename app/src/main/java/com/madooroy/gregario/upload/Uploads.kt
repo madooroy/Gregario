@@ -254,7 +254,10 @@ class UploadQueue(private val dir: File) {
         val stravaDone get() = strava != null
         /** The intervals.icu activity id, when there is one to set steps on. */
         val icuId get() = icu?.takeIf { it != "duplicate" && it != NO_ICU }
-        val waiting get() = (!icuDone && !icuFailed) || (icuDone && !stravaDone && !stravaFailed) || (icuId != null && intervalsPending)
+        // Strava is still to do once intervals.icu is done or has refused the ride for good (Fable review: with only
+        // icuDone here, a refused ride stopped waiting and the Strava step never ran).
+        val waiting get() = (!icuDone && !icuFailed) || ((icuDone || icuFailed) && !stravaDone && !stravaFailed) ||
+            (icuId != null && intervalsPending)
     }
 
     init { dir.mkdirs() }

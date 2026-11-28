@@ -80,8 +80,9 @@ class UploadsTest {
         q.add("a", byteArrayOf(1), "A", "d", null, null)
         val h = Fake().apply { replies = ArrayDeque(listOf(HttpReply(400, "bad file"))) }
         var r = q.process(IcuUploader("k", h), null).single()
-        assertTrue(r.icuFailed); assertTrue(!r.waiting)
-        val h2 = Fake(); q.process(IcuUploader("k", h2), null); assertEquals(0, h2.calls.size)          // not retried
+        assertTrue(r.icuFailed); assertTrue(r.waiting)                                                  // Strava still to do
+        val h2 = Fake(); r = q.process(IcuUploader("k", h2), null).single(); assertEquals(0, h2.calls.size)   // not retried
+        assertTrue(r.stravaFailed); assertTrue(!r.waiting)                                              // no Strava: done
         q.add("b", byteArrayOf(2), "B", "d", null, null)
         val h3 = Fake().apply { replies = ArrayDeque(listOf(HttpReply(201, """{"id":"i2"}"""))) }
         r = q.process(IcuUploader("k", h3), null).first { it.id == "b" }
@@ -120,6 +121,19 @@ class UploadsTest {
         // Neither destination set up: the ride keeps waiting rather than being dropped.
         q.add("b", byteArrayOf(2), "B", "d", null, null)
         assertTrue(q.process(null, null).first { it.id == "b" }.waiting)
+    }
+
+    @Test fun `a ride intervals_icu refuses for good still goes to Strava (Fable review)`() {
+        val q = UploadQueue(File(System.getProperty("java.io.tmpdir"), "gregario-queue-icu-refused").apply { deleteRecursively() })
+        q.add("a", byteArrayOf(1), "A", "d", null, null)
+        val st = Store().apply { accessToken = "a"; expiresAt = 9_999_999_999 }
+        val h = Fake().apply { replies = ArrayDeque(listOf(HttpReply(400, "bad file"))) }
+        var r = q.process(IcuUploader("k", h), StravaAccount(st, h)).single()
+        assertTrue(r.icuFailed); assertTrue(r.waiting)
+        val h2 = Fake().apply { replies = ArrayDeque(listOf(HttpReply(201, """{"id":5,"activity_id":77}"""))) }
+        r = q.process(IcuUploader("k", h2), StravaAccount(st, h2)).single()
+        assertEquals("77", r.strava); assertTrue(!r.waiting)
+        assertEquals(listOf("POST https://www.strava.com/api/v3/uploads"), h2.calls)                  // intervals.icu not retried
     }
 
     @Test fun `a refused key waits and goes up once the key is fixed (review U3)`() {

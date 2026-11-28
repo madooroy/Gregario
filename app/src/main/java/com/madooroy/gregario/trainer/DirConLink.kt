@@ -132,8 +132,18 @@ class DirConLink(
                 if (holdsAfterDisconnect) runCatching { onOwed(v) }
             }
         }
-    /** While a hand-back is owed, keeps its saved time fresh (at most one write a minute); called by the ride loop. */
-    fun refreshOwed() { if (owed) owed = true }
+    /**
+     * While a target is held and a hand-back owed, keeps its saved time fresh (at most one write a minute); called by
+     * the ride loop. Only restamps: it never sets [owed] itself, so it can't bring back a hand-back another thread has
+     * just settled, and with no target held ([desired] null) the time stays that of Gregario's last target (Fable review).
+     */
+    fun refreshOwed() {
+        if (!owed || desired == null || !holdsAfterDisconnect) return
+        val now = clock()
+        if (now - owedStampedAt < OWED_RESTAMP_MS) return
+        owedStampedAt = now
+        if (owed) runCatching { onOwed(true) }
+    }
     /** [stop] is handing the bike back: no reconnecting, and the reader keeps reading so the answer arrives. */
     @Volatile private var stopping = false
     /** [start] was called while a stop was finishing: start again once it has. */
