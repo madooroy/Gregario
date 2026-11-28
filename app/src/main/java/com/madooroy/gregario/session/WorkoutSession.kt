@@ -66,6 +66,8 @@ const val START_COUNTDOWN = 5
 const val RAMP_FAIL_RPM = 55f
 /** …for this many seconds (or the rider stops pedaling). */
 const val RAMP_FAIL_SECS = 3.0
+/** A gap in the bike data shorter than this holds the ramp-test count (a Wi-Fi blip); a longer one counts as stopped. */
+const val RAMP_GAP_GRACE_SECS = 10.0
 
 class WorkoutSession(workout: Workout, ftp: Int, private val bike: ErgSink, private val failMs: Long = 2_000) {
     val player = WorkoutPlayer(workout, ftp)
@@ -80,6 +82,7 @@ class WorkoutSession(workout: Workout, ftp: Int, private val bike: ErgSink, priv
     /** Information for the panel that is not a problem (e.g. "Ramp test over · cool down"). */
     var notice: String? = null; private set
     private var rampLow = 0.0            // seconds the cadence has been too low in the ramp
+    private var rampGap = 0.0            // seconds of the current gap in the bike data, in the ramp
 
     /** The rider tapped Done in a ramp test, or the cadence gave out: go to the cooldown. */
     fun endRamp(why: String = "Ramp test over · cool down"): Boolean {
@@ -225,9 +228,13 @@ class WorkoutSession(workout: Workout, ftp: Int, private val bike: ErgSink, priv
             player.workout.stepIndexAt(player.elapsedExact) >= ramp.first + 2) {
             // A gap in the bike data (no reading: cadence comes in as 0) is not the rider giving out: hold the count
             // until the data is back (Fable review: a 3-s Wi-Fi blip ended a ramp test for good).
-            rampLow = if (!dataOk) rampLow else if (!pedaling || cadence < RAMP_FAIL_RPM) rampLow + dt else 0.0
+            // But a gap longer than RAMP_GAP_GRACE_SECS counts again: a source that goes silent when the rider stops
+            // (instead of sending cadence 0) must still end the ramp, not pause the workout (Fable L5).
+            rampGap = if (dataOk) 0.0 else rampGap + dt
+            rampLow = if (!dataOk && rampGap <= RAMP_GAP_GRACE_SECS) rampLow
+                else if (!dataOk || !pedaling || cadence < RAMP_FAIL_RPM) rampLow + dt else 0.0
             if (rampLow >= RAMP_FAIL_SECS) endRamp("Ramp test over (cadence dropped) · cool down")
-        } else rampLow = 0.0
+        } else { rampLow = 0.0; rampGap = 0.0 }
 
         var snap = player.tick(nowMs, pedaling)
         recorder.workout = player.workout

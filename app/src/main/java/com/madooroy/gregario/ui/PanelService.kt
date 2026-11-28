@@ -26,6 +26,7 @@ import com.madooroy.gregario.PanelPlacement
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -143,11 +144,19 @@ class PanelService : Service() {
         }
         // During a workout the screen stays on (and with it the tablet awake): away from a Peloton class nothing else
         // keeps it on, and a sleeping tablet stops the ride loop while the bike holds its last target (Fable review).
+        // Paused: on for [PAUSED_AWAKE_MS], then the screen may sleep (Fable review: a rider who paused and walked away
+        // kept it on for ever).
         awakeJob = window.lifecycleScope.launch {
-            gregario.state.map { it.snap?.state in RIDING }.distinctUntilChanged().collect { riding ->
-                val flags = if (riding) params.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
+            fun keepOn(on: Boolean) {
+                val flags = if (on) params.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
                 else params.flags and LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
                 if (flags != params.flags) { params.flags = flags; runCatching { wm.updateViewLayout(view, params) } }
+            }
+            gregario.state.map { it.snap?.state }.distinctUntilChanged().collectLatest { st ->
+                keepOn(st in RIDING)
+                if (st == com.madooroy.gregario.workout.WorkoutPlayer.State.Paused) {
+                    kotlinx.coroutines.delay(PAUSED_AWAKE_MS); keepOn(false)
+                }
             }
         }
         gregario.attach()
@@ -175,6 +184,8 @@ class PanelService : Service() {
         /** Workout states that keep the screen on. */
         private val RIDING = setOf(com.madooroy.gregario.workout.WorkoutPlayer.State.Countdown,
             com.madooroy.gregario.workout.WorkoutPlayer.State.Running, com.madooroy.gregario.workout.WorkoutPlayer.State.Paused)
+        /** How long a paused workout keeps the screen on. */
+        private const val PAUSED_AWAKE_MS = 10 * 60_000L
         private const val CHANNEL = "gregario_panel"
         private const val NOTIFICATION_ID = 4401
         private const val ACTION_CLOSE = "com.madooroy.gregario.CLOSE_PANEL"

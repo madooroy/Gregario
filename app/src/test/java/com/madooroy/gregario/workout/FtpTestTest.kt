@@ -89,6 +89,24 @@ class FtpTestTest {
         assertEquals(904.0, s.recorder.seconds, 1.5)
     }
 
+    @Test fun `a short data gap holds the ramp count, a long one ends the ramp (Fable L5)`() {
+        val s = WorkoutSession(zwiftRamp, 300, Bike())
+        var t = 0L
+        fun go(n: Int, cad: Float, ok: Boolean = true) = repeat(n) {
+            t += 1000; s.tick(t, true, if (ok) (s.player.snapshot().targetWatts ?: 0).toFloat() else 0f, cad, null, dataOk = ok)
+        }
+        s.tick(0, true, 0f, 90f, null); s.start()
+        go(5, 90f); go(300 + 3 * 60, 90f)                   // countdown, warm-up, 3 ramp steps
+        assertTrue(s.player.inRamp())
+        go(8, 0f, ok = false)                               // an 8-s Wi-Fi blip: the ramp goes on
+        go(5, 90f)
+        assertTrue(s.player.inRamp())
+        go(10, 0f, ok = false)                              // within the grace: held
+        assertTrue(s.player.inRamp())
+        go(4, 0f, ok = false)                               // the source stays silent: counted, ramp over
+        assertEquals(29, s.player.snapshot().stepIndex)
+    }
+
     @Test fun `Done ends the ramp at once, and not outside it`() {
         val s = WorkoutSession(zwiftRamp, 300, Bike())
         var t = 0L

@@ -104,6 +104,8 @@ class DirConLink(
     @Volatile private var ergOn = false
     @Volatile private var targetWatts = 0
     @Volatile private var knob = false
+    /** Gregario asked for and got control on this connection (Grupetto keeps the lease until the client leaves). */
+    @Volatile private var tookControl = false
     /** The bike answered that it can't do ERG at all (Grupetto on a Peloton Bike, or with Bike+ ERG off). */
     @Volatile private var noErg = false
     @Volatile private var externalAt: Long? = null
@@ -159,7 +161,10 @@ class DirConLink(
     private val replies = LinkedBlockingQueue<IntArray>()   // control point answers: [op, result]
     private val controlLock = Any()
 
-    fun start() {
+    /** Makes "a stop is finishing" and "start again after it" one step, so a start can't fall between them (Fable L4). */
+    private val lifeLock = Any()
+
+    fun start(): Unit = synchronized(lifeLock) {
         if (stopping) { startAfterStop = true; return }
         if (running) return
         lostAt = null   // a drop from an earlier run is not this run's (review: a fresh Ready screen said "Lost")
@@ -174,7 +179,7 @@ class DirConLink(
 
     /** Hand the bike back (if we hold ERG) and close the connection. Returns at once; the work runs off this thread. */
     fun stop() {
-        startAfterStop = false
+        synchronized(lifeLock) { startAfterStop = false }
         lostAt = null
         if (!running || stopping) return
         // Held, owed, or on its way (a target sent but not yet answered): hand it back either way.
@@ -194,9 +199,21 @@ class DirConLink(
             // leaves when connect returns. One that took over the connection meanwhile loses it here and tidies up
             // after itself (it still owns it), before any new reader can take over (Codex review).
             synchronized(connLock) { runToken.incrementAndGet(); closeSocket() }
-            stopping = false
-            if (startAfterStop) { startAfterStop = false; start() }
+            val again = synchronized(lifeLock) { stopping = false; startAfterStop.also { startAfterStop = false } }
+            if (again) start()
         }, "gregario-dircon-stop").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * The workout is over: let go of Grupetto altogether. Its Reset (the hand-back) stops ERG but keeps Gregario as the
+     * controlling app until it disconnects, so Zwift or another app asking for control was refused while the panel stayed
+     * open (Fable review). A quick reconnect drops that lease; the live numbers carry on. Only after Gregario took
+     * control on this connection and holds no target; not for a SmartSpin2K (its hand-back is a neutral simulation).
+     */
+    fun letGo() {
+        if (readOnly || holdsAfterDisconnect || !running || stopping || !connected || !tookControl || desired != null) return
+        log("DirCon: workout over, reconnecting so $name lets go of control")
+        stop(); start()
     }
 
     /** The target the workout wants held now (null: none), for tests. */
@@ -274,7 +291,7 @@ class DirConLink(
     private fun apply(w: Int) {
         if (!haveControl) {
             when (val r = control(byteArrayOf(OP_REQUEST_CONTROL.toByte()))) {
-                RESULT_SUCCESS -> { haveControl = true; externalAt = null }
+                RESULT_SUCCESS -> { haveControl = true; tookControl = true; externalAt = null }
                 RESULT_NOT_PERMITTED -> { refused("Another app is controlling the bike"); return }
                 RESULT_NOT_SUPPORTED -> { if (!followsShifts) cannotErg() else failed(resultText(r, name)); return }
                 else -> { failed(if (r == null) "No answer from $name" else resultText(r, name)); return }
@@ -298,7 +315,7 @@ class DirConLink(
         if (haveControl || owed) {
             // Owed after a reconnect: control first (a new connection starts without it), then the hand-back.
             if (!haveControl) when (val r = control(byteArrayOf(OP_REQUEST_CONTROL.toByte()))) {
-                RESULT_SUCCESS -> haveControl = true
+                RESULT_SUCCESS -> { haveControl = true; tookControl = true }
                 RESULT_NOT_PERMITTED -> { owed = false; applied = null; message = "Another app is controlling the bike"; return }
                 else -> { message = if (r == null) "No answer from $name" else resultText(r, name); return }
             }
@@ -359,7 +376,7 @@ class DirConLink(
                     if (token != runToken.get()) false else { socket = s; out = stream; connOwner = token; true }
                 }
                 if (!tookOver) return
-                haveControl = false; ergOn = false; knob = false; noErg = false; applied = null; replies.clear()
+                haveControl = false; tookControl = false; ergOn = false; knob = false; noErg = false; applied = null; replies.clear()
                 if (!holdsAfterDisconnect) desired = null   // an SS2K keeps the wanted target: restored on this connection
                 for (c in if (readOnly) listOf(INDOOR_BIKE_DATA, HEART_RATE) else listOf(INDOOR_BIKE_DATA, HEART_RATE, MACHINE_STATUS, CONTROL_POINT))
                     send(MSG_ENABLE_NOTIFICATIONS, uuidBytes(c) + byteArrayOf(1))
@@ -370,17 +387,25 @@ class DirConLink(
                 log("DirCon connected to $host:$port")
                 read(DataInputStream(s.getInputStream()))
             } catch (e: IOException) {
-                if (running && connected) log("DirCon connection lost: ${e.message}")
+                // Only this reader's own connection (Fable L6: a stale reader's failed connect logged a loss of the new one).
+                if (running && connected && token == runToken.get()) log("DirCon connection lost: ${e.message}")
             } finally {
-                val owner = synchronized(connLock) { (connOwner == token).also { if (it) connOwner = 0 } }
-                if (owner) {
-                    if (connected) lostAt = clock()
-                    connected = false
-                    haveControl = false; ergOn = false; targetWatts = 0; applied = null
-                    if (!holdsAfterDisconnect) desired = null
-                    if (!holdsAfterDisconnect) owed = false   // Grupetto lets go of a client that leaves; an SS2K doesn't
-                    closeSocket()
-                } else runCatching { s?.close() }   // never took over the link: it belongs to another reader, or nobody
+                // All under connLock: a new reader can't take over the connection between this reader letting go of it
+                // and closing it (Fable L3: it could close the newer reader's socket).
+                val owner = synchronized(connLock) {
+                    (connOwner == token).also { mine ->
+                        if (mine) {
+                            connOwner = 0
+                            if (connected && !stopping) lostAt = clock()   // a stop (or letGo's reconnect) is no loss
+                            connected = false
+                            haveControl = false; ergOn = false; targetWatts = 0; applied = null
+                            if (!holdsAfterDisconnect) desired = null
+                            if (!holdsAfterDisconnect) owed = false   // Grupetto lets go of a client that leaves; an SS2K doesn't
+                            closeSocket()
+                        }
+                    }
+                }
+                if (!owner) runCatching { s?.close() }   // never took over the link: it belongs to another reader, or nobody
             }
             if (running) try { Thread.sleep(retryMs) } catch (_: InterruptedException) { }
         }
@@ -412,12 +437,14 @@ class DirConLink(
             MACHINE_STATUS -> if (data.size >= 3 && (data[0].toInt() and 0xff) == STATUS_TARGET_POWER_CHANGED) {
                 if (followsShifts) shift(s16(data, 1))
             } else if (data.isNotEmpty() && (data[0].toInt() and 0xff) == STATUS_CONTROL_PERMISSION_LOST) {
-                // Grupetto stopped ERG and let go of us: the knob (or a command the bike didn't take).
-                if (ergOn) knob = true
+                // Grupetto stopped ERG and let go of us. With the bike data still coming, that's the knob; Grupetto also
+                // sends it when its own data went stale (then no fresh sample here either): not a knob turn, so the
+                // session pauses instead of handing the step to the rider (Fable review).
+                if (ergOn && freshSample() != null) knob = true
                 haveControl = false; ergOn = false; targetWatts = 0
                 desired = null; applied = null; owed = false   // the bike let go by itself
-                message = "Resistance changed manually"
-                log("DirCon: control permission lost (knob)")
+                message = if (knob) "Resistance changed manually" else "$name let go of the bike"
+                log(if (knob) "DirCon: control permission lost (knob)" else "DirCon: control permission lost (no fresh bike data)")
             }
             CONTROL_POINT -> if (data.size >= 3 && (data[0].toInt() and 0xff) == 0x80)
                 replies.offer(intArrayOf(data[1].toInt() and 0xff, data[2].toInt() and 0xff))

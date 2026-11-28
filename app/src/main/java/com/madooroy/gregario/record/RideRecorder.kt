@@ -30,6 +30,9 @@ class RideRecorder(workout: Workout, val ftp: Int) {
     data class Erg(val target: Int, val level: Int, val phase: Int, val writes: Int)
 
     private val samples = ArrayList<Sample>()
+
+    /** A copy to build files from on another thread while this one keeps recording (Fable review: FIT on the main thread). */
+    fun snapshot(): RideRecorder = RideRecorder(workout, ftp).also { it.samples.addAll(samples) }
     val size: Int get() = samples.size
     val seconds: Double get() = samples.sumOf { it.secs }
     val startedMs: Long? get() = samples.firstOrNull()?.let { it.wallMs - (it.secs * 1000).toLong() }

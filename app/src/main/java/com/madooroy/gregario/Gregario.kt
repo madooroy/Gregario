@@ -669,21 +669,40 @@ class Gregario private constructor(private val app: android.app.Application) {
 
     /** Build the ride file here; write it to this rider's queue on the ride-files thread, after any draft write. */
     private fun queueRide(s: WorkoutSession, rpe: Int?): kotlinx.coroutines.Deferred<Boolean> {
-        val q = queue; val id = rideId(s); val fit = s.recorder.fit(); val name = rideName(s)
-        val desc = description(s, rpe); val event = planned?.id?.takeIf { it != "last" }
-        val steps = runCatching { s.recorder.icuIntervals() }.getOrDefault(emptyList())
-        return scope.async(disk) { runCatching { q.add(id, fit, name, desc, event, rpe, steps) }.onFailure { Timber.w(it, "Gregario: ride not queued") }.isSuccess }
+        require(s.recorder.size > 0) { "nothing recorded" }
+        val q = queue; val id = rideId(s); val rec = s.recorder.snapshot(); val name = rideName(s)
+        val desc = description(s, rpe); val event = pairedEvent(s)
+        // The file is built on the ride-files thread from a copy (Fable review: it was built on the main thread).
+        return scope.async(disk) {
+            runCatching {
+                val steps = runCatching { rec.icuIntervals() }.getOrDefault(emptyList())
+                q.add(id, rec.fit(), name, desc, event, rpe, steps)
+            }.onFailure { Timber.w(it, "Gregario: ride not queued") }.isSuccess
+        }
     }
+
+    /**
+     * The planned workout this ride is paired with on intervals.icu, or null: only once at least half of it was ridden.
+     * A false start of a minute or two was paired, intervals.icu marked the workout done and it left today's list
+     * (Fable review); now it uploads as a ride of its own and the workout stays to be ridden.
+     */
+    private fun pairedEvent(s: WorkoutSession): String? = planned?.id?.takeIf { it != "last" }
+        ?.takeIf { s.recorder.seconds * 2 >= s.player.workout.totalSeconds }
 
     /** Write the ride so far as a draft (every minute, and at the finish): a killed app loses at most a minute. */
     private fun saveDraft(s: WorkoutSession) {
         if (s.recorder.size == 0) return
         draftAtSecs = s.recorder.seconds
-        val fit = runCatching { s.recorder.fit() }.getOrNull() ?: return
+        val rec = s.recorder.snapshot()
         val id = rideId(s); val name = rideName(s); val desc = description(s, null)
-        val event = planned?.id?.takeIf { it != "last" }; val q = queue
-        val steps = runCatching { s.recorder.icuIntervals() }.getOrDefault(emptyList())
-        scope.launch(disk) { runCatching { q.saveDraft(id, fit, name, desc, event, steps) } }
+        val event = pairedEvent(s); val q = queue
+        // Built on the ride-files thread from a copy, once a minute (Fable review: it was built on the main thread).
+        scope.launch(disk) {
+            runCatching {
+                val steps = runCatching { rec.icuIntervals() }.getOrDefault(emptyList())
+                q.saveDraft(id, rec.fit(), name, desc, event, steps)
+            }
+        }
     }
 
     /**
@@ -810,9 +829,14 @@ class Gregario private constructor(private val app: android.app.Application) {
         publish()
     }
 
+    /** The session [DirConLink.letGo] was called for (once per workout). */
+    private var letGoFor: WorkoutSession? = null
+
     /** Drafts: every minute of riding, and once at the finish. */
     private fun afterTick(s: WorkoutSession) {
         val finished = s.player.state == WorkoutPlayer.State.Finished
+        // Workout over and the bike handed back: let go of Grupetto's control too, so another app can take the bike.
+        if (finished && !s.engaged && letGoFor !== s) { letGoFor = s; link.letGo() }
         if (!state.value.rideSaved && s.recorder.size > 0 &&
             (s.recorder.seconds - draftAtSecs >= 60 || (finished && draftAtSecs != s.recorder.seconds))) saveDraft(s)
     }
@@ -820,7 +844,7 @@ class Gregario private constructor(private val app: android.app.Application) {
     /** Leave the selected or finished workout and go back to today's list (also the Ready screen's Cancel). */
     fun close() {
         if ((session?.recorder?.size ?: 0) > 0) settings.lastRideEndAt = System.currentTimeMillis()   // ask "who's riding?" again
-        session?.releaseNow()
+        session?.let { s -> if (s.releaseNow() && s.recorder.size > 0 && letGoFor !== s) { letGoFor = s; link.letGo() } }
         endRideLog(session)
         session = null; planned = null
         mutableState.update { it.copy(workout = null, snap = null, stats = null, alert = null, autoStartArmed = false,

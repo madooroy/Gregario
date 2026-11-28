@@ -168,6 +168,41 @@ class DirConLinkTest {
         } finally { link.stop(); fake.close() }
     }
 
+    /** Fable review: Grupetto also says "permission lost" when its own data went stale. Without fresh data it's no knob. */
+    @Test fun permissionLostWithoutFreshDataIsNotAKnobTurn() {
+        val fake = FakeGrupetto(); val link = linked(fake)
+        try {
+            assertTrue(link.setErg(200)); sent(fake, "00", "05 c8 00")
+            fake.silent = true; Thread.sleep(1_700)                  // past the 1.5 s freshness, inside the read timeout
+            fake.knob()
+            assertTrue(waitFor { !link.status().erg })
+            assertFalse(link.status().knob)
+        } finally { link.stop(); fake.close() }
+    }
+
+    /** Fable review: Reset keeps Gregario as Grupetto's controlling app; at the workout's end a reconnect lets go. */
+    @Test fun letGoReconnectsAfterTheHandBack() {
+        val fake = FakeGrupetto(); val link = linked(fake)
+        try {
+            assertTrue(link.setErg(200)); sent(fake, "00", "05 c8 00")
+            assertTrue(link.release()); sent(fake, "00", "05 c8 00", "01")
+            link.letGo()
+            assertTrue("reconnected", waitFor { fake.accepted.get() >= 2 && link.connected && link.freshSample() != null })
+            assertNull("no controlling app left", fake.owner)
+        } finally { link.stop(); fake.close() }
+    }
+
+    @Test fun letGoDoesNothingWithoutControlOrWhileATargetIsHeld() {
+        val fake = FakeGrupetto(); val link = linked(fake)
+        try {
+            link.letGo(); Thread.sleep(300)
+            assertEquals(1, fake.accepted.get())                     // never had control: no reconnect
+            assertTrue(link.setErg(200)); sent(fake, "00", "05 c8 00")
+            link.letGo(); Thread.sleep(300)
+            assertEquals(1, fake.accepted.get())                     // a target held: no reconnect
+        } finally { link.stop(); fake.close() }
+    }
+
     @Test fun releaseSendsReset() {
         val fake = FakeGrupetto(); val link = linked(fake)
         try {
@@ -339,6 +374,31 @@ class DirConLinkTest {
             assertTrue(link.setErg(200)); sent(fake, "00", "05 c8 00"); Thread.sleep(200)
             fake.shift(210); assertTrue(waitFor { link.status().targetWatts == 210 })
             fake.shift(200); assertTrue("shift back seen", waitFor { link.status().targetWatts == 200 })
+        } finally { link.stop(); fake.close() }
+    }
+
+    /** Fable review: the owed stamp is refreshed at most once a minute while a target is held, and not after the hand-back. */
+    @Test fun refreshOwedRestampsAtMostOnceAMinuteWhileATargetIsHeld() {
+        val fake = FakeGrupetto(); val stamps = CopyOnWriteArrayList<Boolean>()
+        var now = 10_000_000L
+        val ss2k = BikeChoice(BikeChoice.Kind.SS2K, "127.0.0.1")
+        val link = DirConLink("127.0.0.1", fake.port, { now }, retryMs = 100, name = ss2k.name, lookFor = ss2k.lookFor,
+            handBackCommand = ss2k.handBack, holdsAfterDisconnect = true, holdsThroughStops = true, followsShifts = true,
+            readTimeoutMs = 3_000, onOwed = { stamps += it })
+        link.start()
+        try {
+            assertTrue(waitFor { link.connected && link.freshSample() != null })
+            assertTrue(link.setErg(200)); sent(fake, "00", "05 c8 00")
+            assertTrue(waitFor { stamps == listOf(true) })
+            link.refreshOwed(); assertEquals(listOf(true), stamps)          // within the minute: no write
+            now += 61_000
+            link.refreshOwed(); assertEquals(listOf(true, true), stamps)    // a minute on: restamped
+            link.refreshOwed(); assertEquals(listOf(true, true), stamps)
+            assertTrue(link.release()); sent(fake, "00", "05 c8 00", neutral)
+            assertTrue(waitFor { stamps.lastOrNull() == false })
+            val n = stamps.size
+            now += 61_000
+            link.refreshOwed(); assertEquals(n, stamps.size)                // settled: never brought back
         } finally { link.stop(); fake.close() }
     }
 
