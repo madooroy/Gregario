@@ -139,6 +139,13 @@ class DirConLink(
     /** [start] was called while a stop was finishing: start again once it has. */
     @Volatile private var startAfterStop = false
     private val runToken = java.util.concurrent.atomic.AtomicInteger()
+    /**
+     * Guards taking over the shared connection ([socket], [out], [connOwner]) against [stop] invalidating [runToken],
+     * so checking the token and publishing the socket happen as one step (Codex review: a stop could slip in between).
+     */
+    private val connLock = Any()
+    /** The [runToken] of the reader that owns the shared connection (0: none). Under [connLock]. */
+    private var connOwner = 0
     private val replies = LinkedBlockingQueue<IntArray>()   // control point answers: [op, result]
     private val controlLock = Any()
 
@@ -173,9 +180,10 @@ class DirConLink(
             running = false
             thread = null; controlThread = null
             closeSocket(); reader?.interrupt(); runCatching { reader?.join(1_000) }
-            // After the wait: a reader that finished has tidied up already; one still stuck in connect is now stale
-            // and leaves when connect returns, without touching a new reader's state (Codex review).
-            runToken.incrementAndGet()
+            // After the wait: a reader that finished has tidied up already; one still stuck in connect is now stale and
+            // leaves when connect returns. One that took over the connection meanwhile loses it here and tidies up
+            // after itself (it still owns it), before any new reader can take over (Codex review).
+            synchronized(connLock) { runToken.incrementAndGet(); closeSocket() }
             stopping = false
             if (startAfterStop) { startAfterStop = false; start() }
         }, "gregario-dircon-stop").apply { isDaemon = true; start() }
@@ -331,12 +339,16 @@ class DirConLink(
             try {
                 s = Socket()
                 s.connect(InetSocketAddress(host, port), 1_500)
-                if (token != runToken.get()) return   // stopped while connecting: the finally below closes only this socket
                 s.tcpNoDelay = true
                 // Nothing for [readTimeoutMs] = the connection is dead (Nov 26: an SS2K's Wi-Fi dropped and came back
                 // with the socket silently dead; it took 85 s and a reset to notice). Bike data arrives every second.
                 s.soTimeout = readTimeoutMs
-                socket = s; out = s.getOutputStream()
+                val stream = s.getOutputStream()
+                // Stopped while connecting: leave (the finally below closes only this socket).
+                val tookOver = synchronized(connLock) {
+                    if (token != runToken.get()) false else { socket = s; out = stream; connOwner = token; true }
+                }
+                if (!tookOver) return
                 haveControl = false; ergOn = false; knob = false; noErg = false; applied = null; replies.clear()
                 if (!holdsAfterDisconnect) desired = null   // an SS2K keeps the wanted target: restored on this connection
                 for (c in if (readOnly) listOf(INDOOR_BIKE_DATA, HEART_RATE) else listOf(INDOOR_BIKE_DATA, HEART_RATE, MACHINE_STATUS, CONTROL_POINT))
@@ -350,14 +362,15 @@ class DirConLink(
             } catch (e: IOException) {
                 if (running && connected) log("DirCon connection lost: ${e.message}")
             } finally {
-                if (token == runToken.get()) {
+                val owner = synchronized(connLock) { (connOwner == token).also { if (it) connOwner = 0 } }
+                if (owner) {
                     if (connected) lostAt = clock()
                     connected = false
                     haveControl = false; ergOn = false; targetWatts = 0; applied = null
                     if (!holdsAfterDisconnect) desired = null
                     if (!holdsAfterDisconnect) owed = false   // Grupetto lets go of a client that leaves; an SS2K doesn't
                     closeSocket()
-                } else runCatching { s?.close() }   // a stale reader: the link belongs to the new one (or to nobody)
+                } else runCatching { s?.close() }   // never took over the link: it belongs to another reader, or nobody
             }
             if (running) try { Thread.sleep(retryMs) } catch (_: InterruptedException) { }
         }
