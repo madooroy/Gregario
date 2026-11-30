@@ -328,6 +328,20 @@ class DirConLinkTest {
         } finally { link.stop(); fake.close() }
     }
 
+    /** Nov 30: over Bluetooth an idle SS2K sends nothing. With no silence timeout the link stays up through the quiet. */
+    @Test fun withNoReadTimeoutAQuietBikeStaysConnected() {
+        val fake = FakeGrupetto(); val link = ss2kLink(fake, readTimeoutMs = DirConLink.NO_READ_TIMEOUT)
+        try {
+            fake.silent = true
+            Thread.sleep(1_500)
+            assertTrue("still connected", link.connected)
+            assertTrue("never reconnected", fake.accepted.get() == 1)
+            // A real loss (the bridge closing the link) is still noticed at once.
+            fake.close()
+            assertTrue("noticed", waitFor(2_000) { !link.connected })
+        } finally { link.stop(); fake.close() }
+    }
+
     /** A target changed while the connection was down is the one restored. */
     @Test fun aTargetChangedDuringADropIsTheOneRestored() {
         val fake = FakeGrupetto(); val link = ss2kLink(fake)

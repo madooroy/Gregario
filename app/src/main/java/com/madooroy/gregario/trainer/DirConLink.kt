@@ -546,6 +546,8 @@ class DirConLink(
         const val READ_TIMEOUT_MS = 5_000
         /** SmartSpin2K (about 2 Hz, always): 3 s of nothing is a dead link, and reconnecting it costs nothing. */
         const val SS2K_READ_TIMEOUT_MS = 3_000
+        /** No silence timeout: for a link that's told at once when its bike goes (the Bluetooth bridge on this tablet). */
+        const val NO_READ_TIMEOUT = 0
         /** After "can't do ERG", a target is tried again this often. */
         private const val NO_ERG_RETRY_MS = 60_000L
 

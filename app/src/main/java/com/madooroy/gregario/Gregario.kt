@@ -209,7 +209,14 @@ class Gregario private constructor(private val app: android.app.Application) {
         DirConLink(host = b.host ?: "", port = b.port, clock = { SystemClock.elapsedRealtime() }, log = { Timber.tag(LOG_TAG).i(it) },
             name = b.name, lookFor = b.lookFor, handBackCommand = b.handBack, holdsAfterDisconnect = b.holdsAfterDisconnect,
             holdsThroughStops = b.holdsThroughStops, followsShifts = b.followsShifts,
-            readTimeoutMs = if (b.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K) DirConLink.SS2K_READ_TIMEOUT_MS else DirConLink.READ_TIMEOUT_MS,
+            // Over Bluetooth no silence timeout: the SS2K sends bike data only when something changes (Nov 30: idle at 0 W
+            // the link dropped every 3 s and the status flickered), and the bridge on this tablet closes the link the
+            // moment Bluetooth drops, so a silently dead connection can't happen.
+            readTimeoutMs = when {
+                b.viaBluetooth -> DirConLink.NO_READ_TIMEOUT
+                b.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K -> DirConLink.SS2K_READ_TIMEOUT_MS
+                else -> DirConLink.READ_TIMEOUT_MS
+            },
             owedAtStart = b.holdsAfterDisconnect && b.host != null && owedStill(settings.ss2kOwedHost, b.host!!),
             onOwed = { owed -> settings.ss2kOwedHost = if (owed) "${b.host.orEmpty()}|${System.currentTimeMillis()}" else "" })
 
