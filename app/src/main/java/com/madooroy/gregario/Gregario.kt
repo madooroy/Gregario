@@ -181,8 +181,32 @@ class Gregario private constructor(private val app: android.app.Application) {
     }
     private var link = newLink(bikeChoice)
 
+    /**
+     * A SmartSpin2K over Bluetooth: the bridge that offers it to [link] on this tablet ([BikeChoice.viaBluetooth]).
+     * Started with the link once Android's Bluetooth permission is granted (the settings screen asks for it).
+     */
+    private var bridge: com.madooroy.gregario.trainer.BleFtmsBridge? = newBridge(bikeChoice)
+
+    private fun newBridge(b: com.madooroy.gregario.trainer.BikeChoice) =
+        if (!b.viaBluetooth) null
+        else com.madooroy.gregario.trainer.BleFtmsBridge(app, { Timber.tag(LOG_TAG).i(it) },
+            savedAddress = { settings.ss2kBleAddress }, onAddress = { settings.ss2kBleAddress = it })
+
+    /** Bluetooth may be used: Android's permission is granted (asked for on Gregario's settings screen). */
+    fun bluetoothAllowed(): Boolean = com.madooroy.gregario.trainer.BlePermissions.granted(app)
+
+    /** Starts the link (and the Bluetooth bridge under it): Bluetooth waits for its permission. */
+    private fun startLink() {
+        val b = bridge
+        if (b != null) { if (!bluetoothAllowed()) return; b.start() }
+        if (bikeChoice.host != null) link.start()   // SmartSpin2K on Wi-Fi without an address: nothing to connect to yet
+    }
+
+    /** The settings screen got the Bluetooth permission: start what was waiting for it. */
+    fun bluetoothGranted() { if (attached) startLink(); publishBike() }
+
     private fun newLink(b: com.madooroy.gregario.trainer.BikeChoice) =
-        DirConLink(host = b.host ?: "", clock = { SystemClock.elapsedRealtime() }, log = { Timber.tag(LOG_TAG).i(it) },
+        DirConLink(host = b.host ?: "", port = b.port, clock = { SystemClock.elapsedRealtime() }, log = { Timber.tag(LOG_TAG).i(it) },
             name = b.name, lookFor = b.lookFor, handBackCommand = b.handBack, holdsAfterDisconnect = b.holdsAfterDisconnect,
             holdsThroughStops = b.holdsThroughStops, followsShifts = b.followsShifts,
             readTimeoutMs = if (b.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K) DirConLink.SS2K_READ_TIMEOUT_MS else DirConLink.READ_TIMEOUT_MS,
@@ -218,12 +242,14 @@ class Gregario private constructor(private val app: android.app.Application) {
     /** "Keep Grupetto" was tapped: don't ask again until the panel closes or the SS2K goes away. */
     private var ss2kOfferDismissed = false
     private val ss2kFinder = com.madooroy.gregario.trainer.Ss2kFinder(app, { Timber.tag(LOG_TAG).i(it) },
-        inUse = { h -> bikeChoice.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K && bikeChoice.host == h && link.connected }) { found ->
+        // Riding a SmartSpin2K over Bluetooth counts as in use too: no Wi-Fi check connections to it meanwhile.
+        inUse = { h -> bikeChoice.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K && link.connected &&
+            (bikeChoice.bluetooth || bikeChoice.host == h) }) { found ->
         if (found == null) ss2kOfferDismissed = false
         ss2kFound = found
         // Set to SmartSpin2K: follow its address (the router may hand it a new one), between workouts only.
         val c = bikeChoice
-        if (found != null && c.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K && found.host != c.ss2kHost && canSwitchBike())
+        if (found != null && c.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K && !c.bluetooth && found.host != c.ss2kHost && canSwitchBike())
             setBike(c.copy(ss2kHost = found.host))
         else publishBike()
     }
@@ -268,6 +294,8 @@ class Gregario private constructor(private val app: android.app.Application) {
         val c = bikeChoice
         if (!pelotonTablet) return false
         if (c.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K) return setBike(c.copy(kind = com.madooroy.gregario.trainer.BikeChoice.Kind.GRUPETTO))
+        // Over Bluetooth it finds the SmartSpin2K by itself: nothing to check here.
+        if (c.bluetooth && settings.hasBle) return setBike(c.copy(kind = com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K))
         // Nothing to switch to: say so, and stay on Grupetto (review: a Grupetto-only rider was left with no bike).
         if (ss2kFound == null && !com.madooroy.gregario.trainer.BikeChoice.validHost(c.ss2kHost.trim())) {
             mutableState.update { it.copy(bikeNote = "No SmartSpin2K found on the Wi-Fi: switch it on, or type its address in Gregario") }
@@ -284,8 +312,18 @@ class Gregario private constructor(private val app: android.app.Application) {
     fun keepGrupetto() { ss2kOfferDismissed = true; publishBike() }
 
     /** What the panel and settings show about the bike connection. */
-    fun linkStatus(): String =
-        if (bikeChoice.host == null) "Looking for ${bikeChoice.name}: ${bikeChoice.lookFor}" else link.describe()
+    fun linkStatus(): String {
+        val b = bridge
+        return when {
+            b != null && !bluetoothAllowed() -> "SmartSpin2K over Bluetooth: allow Bluetooth in Gregario's settings"
+            b != null && !link.connected && !b.ready ->
+                if (com.madooroy.gregario.trainer.BlePermissions.locationOffBlocksSearch(app) && settings.ss2kBleAddress.isEmpty())
+                    "SmartSpin2K over Bluetooth: turn on the tablet's Location setting so Android lets Gregario search"
+                else "SmartSpin2K: ${b.status}"
+            bikeChoice.host == null -> "Looking for ${bikeChoice.name}: ${bikeChoice.lookFor}"
+            else -> link.describe()
+        }
+    }
 
     /**
      * Ride through Grupetto or a SmartSpin2K from now on. Refused (false) once a ride has started: a ride never changes
@@ -308,9 +346,11 @@ class Gregario private constructor(private val app: android.app.Application) {
         val ready = session; val p = planned
         if (ready != null) { ready.releaseNow(); endRideLog(ready); session = null; planned = null }
         old.stop()                                   // hands back anything held, then closes
+        bridge?.stop(BRIDGE_STOP_DELAY_MS)           // after the old link's hand-back has gone through it
+        bridge = newBridge(bikeChoice)
         reader?.stop(); reader = newReader(bikeChoice)
         attachedAt = SystemClock.elapsedRealtime()   // the hints and the "No bike found" card wait 10 s for the new bike too
-        if (attached && bikeChoice.host != null) link.start()
+        if (attached) startLink()
         if (attached) reader?.start()
         if (ready != null && p != null) {
             select(p)
@@ -355,7 +395,7 @@ class Gregario private constructor(private val app: android.app.Application) {
         if (attached) return
         attached = true
         loadFiles()
-        if (bikeChoice.host != null) link.start()   // SmartSpin2K without an address: nothing to connect to yet
+        startLink()
         reader?.start()
         attachedAt = SystemClock.elapsedRealtime()
         ss2kFinder.start()
@@ -390,6 +430,7 @@ class Gregario private constructor(private val app: android.app.Application) {
         session = null; planned = null
         mutableState.update { it.copy(workout = null, snap = null, stats = null, alert = null, autoStartArmed = false) }
         link.stop()   // hands the bike back (Reset, or neutral simulation on an SS2K), then closes DirCon
+        bridge?.stop(BRIDGE_STOP_DELAY_MS)   // the hand-back goes out through the Bluetooth bridge first
         reader?.stop()
         ss2kFinder.stop(); ss2kOfferDismissed = false
     }
@@ -1030,6 +1071,8 @@ class Gregario private constructor(private val app: android.app.Application) {
     }
 
     companion object {
+        /** How long a Bluetooth bridge outlives its link's stop, so the hand-back can still reach the SmartSpin2K. */
+        private const val BRIDGE_STOP_DELAY_MS = 3_000L
         val FTP_RANGE = 50..600
         /** Lines kept in the ride log besides warnings: the bike link (connects, ERG, shifts, hand-backs) and the SS2K finder. */
         const val LOG_TAG = "Bike"

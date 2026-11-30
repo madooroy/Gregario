@@ -55,6 +55,18 @@ class MainActivity : ComponentActivity() {
     private var canDraw by mutableStateOf(false)
     /** Opened from the panel's "Type its address": put the cursor in the SmartSpin2K address box, keyboard up. */
     private var focusAddress by mutableStateOf(false)
+    /** Android's Bluetooth permission (for a SmartSpin2K over Bluetooth), refreshed when the screen comes back. */
+    private var bluetoothOk by mutableStateOf(true)
+    private val askBluetooth = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        bluetoothOk = com.madooroy.gregario.trainer.BlePermissions.granted(this)
+        if (bluetoothOk) Gregario.get(application).bluetoothGranted()
+    }
+
+    /** Asks for the Bluetooth permission (the SmartSpin2K over Bluetooth needs it). */
+    private fun requestBluetooth() {
+        val needed = com.madooroy.gregario.trainer.BlePermissions.needed
+        if (needed.isNotEmpty()) askBluetooth.launch(needed)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -72,10 +84,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Asked once per screen visit (a "Deny" isn't asked again at once). */
+    private var askedBluetooth = false
+
     override fun onResume() {
         super.onResume()
-        Gregario.get(application).checkForUpdate()
+        val gregario = Gregario.get(application)
+        gregario.checkForUpdate()
         canDraw = canDrawOverlays(this)
+        bluetoothOk = com.madooroy.gregario.trainer.BlePermissions.granted(this)
+        // Plug and play: riding a SmartSpin2K over Bluetooth and Android hasn't allowed it yet: ask right away.
+        if (!bluetoothOk && gregario.settings.bike.value.viaBluetooth && !askedBluetooth) { askedBluetooth = true; requestBluetooth() }
+        if (bluetoothOk) gregario.bluetoothGranted()
     }
 
     @Composable
@@ -183,7 +203,26 @@ class MainActivity : ComponentActivity() {
                     else OutlinedButton(pick, enabled = !riding) { Text(k.label) }
                 }
             }
-            if (ss2k) {
+            // A SmartSpin2K: over Bluetooth (no address, no Wi-Fi to lose) or over the Wi-Fi (DirCon).
+            if (ss2k && gregario.settings.hasBle) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Connect over", fontSize = 14.sp, color = Dim)
+                    for ((bt, label) in listOf(true to "Bluetooth", false to "Wi-Fi")) {
+                        val pick = {
+                            gregario.setBike(choice.copy(bluetooth = bt, ss2kHost = address))
+                            if (bt && !com.madooroy.gregario.trainer.BlePermissions.granted(this@MainActivity)) requestBluetooth()
+                        }
+                        if (choice.bluetooth == bt) Button(pick, enabled = !riding) { Text(label) }
+                        else OutlinedButton(pick, enabled = !riding) { Text(label) }
+                    }
+                }
+                if (choice.bluetooth && !bluetoothOk) {
+                    Spacer(Modifier.height(6.dp))
+                    Button({ requestBluetooth() }) { Text("Allow Bluetooth") }
+                }
+            }
+            if (ss2k && !choice.viaBluetooth) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material.OutlinedTextField(address, { address = it.trim().take(64) },
@@ -199,6 +238,12 @@ class MainActivity : ComponentActivity() {
                     "In Grupetto: switch on DirCon (and Bike+ ERG on a Bike+), and keep Grupetto running. Disconnect Zwift " +
                     "or any other app controlling the bike first. On a Peloton Bike (no motor), Gregario shows each target " +
                     "for you to follow with the knob; for ERG there, add a SmartSpin2K."
+                 else if (choice.viaBluetooth) "Gregario talks to the SmartSpin2K over Bluetooth, the way Zwift can: it finds " +
+                    "it by itself once it is on, with no address to type and no Wi-Fi involved, so a Wi-Fi drop can't touch " +
+                    "the ride. SS2K holds the watts by turning the knob. " + (if (gregario.pelotonTablet) "Keep Grupetto running " +
+                    "with its Bluetooth power broadcast (SS2K reads its power from Grupetto); Gregario sends Grupetto nothing in " +
+                    "this mode. " else "The SmartSpin2K needs a power source: pair your power meter in its own web page. ") +
+                    "Disconnect Zwift or any other app controlling it first."
                  else if (!gregario.pelotonTablet) "Gregario talks to the SmartSpin2K over DirCon on the Wi-Fi; SS2K holds the " +
                     "watts by turning the knob. It is found by itself once it is on and on the same Wi-Fi as this tablet; type its " +
                     "IP address only if it isn't. The SmartSpin2K needs a power source: pair your power meter (or the bike's " +

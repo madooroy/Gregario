@@ -9,7 +9,15 @@ package com.madooroy.gregario.trainer
  * SS2K's DirCon starts by itself whenever it is on Wi-Fi (no setting). Its address is typed in: Android doesn't
  * reliably resolve ".local" names, so an IP address (from the router, or SS2K's config app) is the safe choice.
  */
-data class BikeChoice(val kind: Kind, val ss2kHost: String = "") {
+data class BikeChoice(
+    val kind: Kind,
+    val ss2kHost: String = "",
+    /**
+     * A SmartSpin2K over Bluetooth ([BleFtmsBridge]) instead of its DirCon on the Wi-Fi: no address, and a home Wi-Fi
+     * drop can't touch the ride (Nov 29). Gregario's DirCon client then talks to the bridge on this tablet.
+     */
+    val bluetooth: Boolean = false,
+) {
     enum class Kind(val key: String, val label: String) {
         GRUPETTO("grupetto", "Grupetto"), SS2K("ss2k", "SmartSpin2K");
         companion object { fun of(key: String?) = values().firstOrNull { it.key == key } ?: GRUPETTO }
@@ -18,8 +26,14 @@ data class BikeChoice(val kind: Kind, val ss2kHost: String = "") {
     /** Where to connect, or null when SmartSpin2K is chosen without a usable address. */
     val host: String? get() = when (kind) {
         Kind.GRUPETTO -> "127.0.0.1"
-        Kind.SS2K -> ss2kHost.trim().takeIf { validHost(it) }
+        Kind.SS2K -> if (bluetooth) "127.0.0.1" else ss2kHost.trim().takeIf { validHost(it) }
     }
+
+    /** The DirCon port: Grupetto's or a SmartSpin2K's on the Wi-Fi, or Gregario's own Bluetooth bridge. */
+    val port: Int get() = if (kind == Kind.SS2K && bluetooth) BleFtmsBridge.PORT else DirConLink.PORT
+
+    /** Riding a SmartSpin2K over Bluetooth. */
+    val viaBluetooth: Boolean get() = kind == Kind.SS2K && bluetooth
 
     /** The name the panel uses ("Looking for SmartSpin2K…", "No answer from SmartSpin2K"). */
     val name: String get() = kind.label
@@ -27,7 +41,11 @@ data class BikeChoice(val kind: Kind, val ss2kHost: String = "") {
     /** What to do when it can't be reached, after "Looking for <name>: ". */
     val lookFor: String get() = when (kind) {
         Kind.GRUPETTO -> "open Grupetto and switch DirCon on"
-        Kind.SS2K -> if (host == null) "type its address in Gregario's settings" else "check it's on and on this Wi-Fi ($ss2kHost)"
+        Kind.SS2K -> when {
+            bluetooth -> "switch it on (Gregario finds it over Bluetooth)"
+            host == null -> "type its address in Gregario's settings"
+            else -> "check it's on and on this Wi-Fi ($ss2kHost)"
+        }
     }
 
     /**

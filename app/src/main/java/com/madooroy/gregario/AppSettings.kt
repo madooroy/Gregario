@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 class AppSettings(context: Context) : com.madooroy.gregario.upload.StravaStore {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** This tablet can talk Bluetooth Low Energy (every Peloton tablet can). */
+    val hasBle: Boolean = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE)
+
     /** Open the panel when the tablet starts (shared by riders; read by [com.madooroy.gregario.ui.BootReceiver]). */
     private val mutableStartOnBoot = MutableStateFlow(prefs.getBoolean(KEY_START_ON_BOOT, false))
     val startOnBoot: StateFlow<Boolean> = mutableStartOnBoot
@@ -114,12 +117,20 @@ class AppSettings(context: Context) : com.madooroy.gregario.upload.StravaStore {
      * over Wi-Fi at the typed address. The address is kept when switching back to Grupetto.
      */
     private val mutableBike = MutableStateFlow(com.madooroy.gregario.trainer.BikeChoice(
-        com.madooroy.gregario.trainer.BikeChoice.Kind.of(prefs.getString("bike", null)), prefs.getString("ss2kHost", "").orEmpty()))
+        com.madooroy.gregario.trainer.BikeChoice.Kind.of(prefs.getString("bike", null)), prefs.getString("ss2kHost", "").orEmpty(),
+        // A SmartSpin2K over Bluetooth where the tablet has it (plug and play: no address to type, no Wi-Fi to lose).
+        prefs.getBoolean("ss2kBluetooth", hasBle)))
     val bike: StateFlow<com.madooroy.gregario.trainer.BikeChoice> = mutableBike
     fun setBike(b: com.madooroy.gregario.trainer.BikeChoice) {
-        val c = b.copy(ss2kHost = b.ss2kHost.trim())
-        prefs.edit().putString("bike", c.kind.key).putString("ss2kHost", c.ss2kHost).apply(); mutableBike.value = c
+        val c = b.copy(ss2kHost = b.ss2kHost.trim(), bluetooth = b.bluetooth && hasBle)
+        prefs.edit().putString("bike", c.kind.key).putString("ss2kHost", c.ss2kHost).putBoolean("ss2kBluetooth", c.bluetooth).apply()
+        mutableBike.value = c
     }
+
+    /** The SmartSpin2K last ridden over Bluetooth (its address), connected straight away next time. */
+    var ss2kBleAddress: String
+        get() = prefs.getString("ss2kBleAddress", "").orEmpty()
+        set(v) { prefs.edit().putString("ss2kBleAddress", v).apply() }
 
     // ---- The current rider's settings ----
     private val mutableApiKey = MutableStateFlow(prefs.getString(k(KEY_API), "").orEmpty())
