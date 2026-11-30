@@ -358,7 +358,18 @@ class BleFtmsBridge(
                 g.writeCharacteristic(op.c)
             }
         }
-        if (!ok) { finishOp(false); return }
+        if (!ok) {
+            // Android refused to start it: with one operation at a time that means the link is busy or broken, so the
+            // write would fail every time. Reconnect, as for an operation that never finishes (Codex review, Nov 30).
+            // An enable refused goes through finishOp: bike data and the control point reconnect, the extras carry on.
+            if (op is Op.Write) {
+                current = null
+                log("Bluetooth bridge: a control point write wouldn't start · reconnecting")
+                lose(g, "SmartSpin2K stopped answering over Bluetooth · reconnecting", 2_500)
+                return
+            }
+            finishOp(false); return
+        }
         main.postDelayed(opTimeout, OP_TIMEOUT_MS)
     }
 

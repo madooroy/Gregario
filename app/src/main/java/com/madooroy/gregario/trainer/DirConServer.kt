@@ -20,7 +20,8 @@ import java.util.concurrent.LinkedBlockingQueue
  *
  * - [knows]: whether the bike has this characteristic (enables are answered from it; all are on already).
  * - [onWrite]: a control point write for the bike; call the reply with the bike's answer (true = written) from any
- *   thread. A reply for a client that has since been replaced is dropped.
+ *   thread. A reply for a client that has since been replaced is dropped: the new client gets the answers to its own
+ *   writes, and [DirConLink] takes a control point answer only for the op it sent (Codex review, Nov 30).
  */
 class DirConServer(
     val port: Int,
