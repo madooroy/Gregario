@@ -531,19 +531,21 @@ private fun RideTop(gregario: Gregario, s: PanelState) {
         val inRange = range != null && s.livePower != null && s.livePower in range.first..range.second
         Column(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(COL_GAP)) {
+                // Shifters: the header says the shift and the big number is the target it makes, so "165 +20" can't be
+                // read two ways (Marc, Nov 29: is the target 185 now, or was it 145 and 165 is +20?).
                 Text(when {
                     pct.isNaN() -> "Ride free"
                     s.riderControl && range != null -> "Knob · range"
-                    shifting && range != null -> "Shift · range"
+                    shifting -> "Shift ${"%+d".format(s.shiftOffset)} W"
                     else -> "Target"
-                }, fontSize = 12.sp, color = Dim, maxLines = 1, softWrap = false, textAlign = TextAlign.Start, modifier = tw)
+                }, fontSize = 12.sp, color = if (shifting) Accent else Dim, fontWeight = if (shifting) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1, softWrap = false, textAlign = TextAlign.Start, modifier = tw)
                 Text("Now", fontSize = 12.sp, color = Dim, maxLines = 1, textAlign = TextAlign.Start, modifier = nw)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(COL_GAP)) {
                 Row(tw, horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Bottom) {
                     when {
                         s.riderControl -> Big("Knob", Accent, 26.sp)
-                        shifting -> Big("Shifters", Accent, 20.sp)
                         else -> { Big("${target ?: "–"}", Accent, wattsSize(target)); if (target != null) UnitW() }
                     }
                 }
@@ -556,9 +558,8 @@ private fun RideTop(gregario: Gregario, s: PanelState) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(COL_GAP)) {
                 val (line, bright) = when {
                     pct.isNaN() -> "free" to false
-                    // Shifters: the ERG target with the shift, bright, since it's what the rider holds now.
-                    shifting && range != null -> "ERG $target · ${"%+d".format(s.shiftOffset)}" to false   // "W" left out: 11 sp in a 79 dp column
-                    shifting -> "$target W · ${"%+d".format(s.shiftOffset)}" to true
+                    // Shifters: where the shifted target came from, the step's own target.
+                    shifting -> "plan ${snap.targetWatts ?: "–"} W" to false
                     top != null -> "${pct.roundToInt()}–${ridden(top, snap.intensityPct).roundToInt()}% FTP" to false
                     else -> "${pct.roundToInt()}% FTP" to false
                 }

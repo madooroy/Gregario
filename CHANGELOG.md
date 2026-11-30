@@ -5,7 +5,7 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
-(nothing yet)
+1. Shifters: the big number is now the target you hold (for example 185 W), with "Shift +20 W" above it and "plan 165 W" below, instead of "Shifters" and "165 · +20".
 
 ## 0.1.2-test (Nov 28, 2026)
 
