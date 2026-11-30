@@ -142,6 +142,23 @@ class DirConServerTest {
         } finally { runCatching { first.close() }; bike.server.shutdown() }
     }
 
+    /** Codex review: the bridge stopped and started again (Bluetooth chosen, left, chosen again) still answers. */
+    @Test fun aServerShutDownAndOpenedAgainStillAnswers() {
+        val port = freePort(); val bike = Ss2k().apply { open(port) }
+        bike.server.shutdown()
+        Thread.sleep(50)   // reopened while the old writer may still be on its way out
+        assertTrue("reopened", waitFor { bike.server.open() })
+        val link = ss2kLink(port)
+        try {
+            assertTrue(link.setErg(210))
+            assertTrue("through: ${bike.commands}", waitFor { bike.commands.contains("05 d2 00") })
+            assertTrue(waitFor { link.status()!!.erg })
+            Thread.sleep(400)   // past the old writer's last poll: still exactly one writer answering
+            assertTrue(link.setErg(220))
+            assertTrue(waitFor { bike.commands.contains("05 dc 00") })
+        } finally { link.stop(); bike.server.shutdown() }
+    }
+
     @Test fun anUnknownCharacteristicIsRefused() {
         val port = freePort(); val bike = Ss2k().apply { open(port) }
         Socket("127.0.0.1", port).use { s ->

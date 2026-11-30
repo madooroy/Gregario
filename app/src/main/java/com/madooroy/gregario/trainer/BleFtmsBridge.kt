@@ -91,7 +91,8 @@ class BleFtmsBridge(
         // refused): start the connection again rather than carrying on half-working.
         val g = gatt ?: return@Runnable
         log("Bluetooth bridge: no answer to a Bluetooth operation · reconnecting")
-        lose(g, "SmartSpin2K stopped answering over Bluetooth · reconnecting", 1_000)
+        // A fresh BluetoothGatt has its own busy state, but give the stack a moment to let go of the old one (Codex review).
+        lose(g, "SmartSpin2K stopped answering over Bluetooth · reconnecting", 2_500)
     }
 
     fun start() {

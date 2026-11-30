@@ -53,7 +53,10 @@ class DirConServer(
                 return false
             }
             server = s
-            if (writer == null) writer = Thread({ writeLoop() }, "gregario-ble-write").apply { isDaemon = true; start() }
+            // A writer for this server's life: started here, ended by [shutdown] (Codex review: one torn down and
+            // reopened under no lock could leave replies with nobody to write them).
+            // Named the writer before it starts, or it could look, see another, and end at once.
+            if (writer == null) Thread({ writeLoop() }, "gregario-ble-write").also { w -> w.isDaemon = true; writer = w; w.start() }
             Thread({ accept(s) }, "gregario-ble-accept").apply { isDaemon = true }.start()
             return true
         }
@@ -72,7 +75,7 @@ class DirConServer(
     /** Stops for good: closes and ends the writer thread. */
     fun shutdown() {
         close()
-        writer?.interrupt(); writer = null
+        synchronized(lock) { writer = null }   // the old writer sees it and ends within [WRITER_POLL_MS]
     }
 
     /** A bike notification for the client (none connected: dropped). */
@@ -133,15 +136,23 @@ class DirConServer(
         queue.offer(Out(to, msg))
     }
 
+    /**
+     * Writes until this thread is no longer the server's writer. Never interrupted (a write cut off mid-message would
+     * corrupt the stream); writes are serialized under [writeLock], so a writer on its way out and a new one never interleave.
+     */
     private fun writeLoop() {
-        while (true) {
-            val m = try { queue.take() } catch (_: InterruptedException) { return }
-            if (m.to !== client) continue   // replaced or gone: its messages go nowhere
-            onSocketWrite(Thread.currentThread())
-            try { m.to.getOutputStream().apply { write(m.bytes); flush() } }
-            catch (_: IOException) { synchronized(lock) { if (client === m.to) client = null }; runCatching { m.to.close() } }
+        val me = Thread.currentThread()
+        while (writer === me) {
+            val m = try { queue.poll(WRITER_POLL_MS, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { return } ?: continue
+            synchronized(writeLock) {
+                if (m.to !== client) return@synchronized   // replaced or gone: its messages go nowhere
+                onSocketWrite(me)
+                try { m.to.getOutputStream().apply { write(m.bytes); flush() } }
+                catch (_: IOException) { synchronized(lock) { if (client === m.to) client = null }; runCatching { m.to.close() } }
+            }
         }
     }
+    private val writeLock = Any()
 
     companion object {
         private const val MSG_WRITE = 0x04
@@ -150,6 +161,7 @@ class DirConServer(
         private const val ERR_UNKNOWN = 0x01
         private const val ERR_NOT_FOUND = 0x03
         private const val ERR_INVALID = 0x05
+        private const val WRITER_POLL_MS = 250L
 
         fun uuidBytes(u: UUID): ByteArray {
             val b = ByteArray(16)
