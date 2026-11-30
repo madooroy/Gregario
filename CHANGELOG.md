@@ -7,6 +7,13 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.5-test (Nov 30, 2026)
+
+- Fixed a crash over Bluetooth: Gregario stopped at the first ERG command (or the hand-back at the end) with a SmartSpin2K over Bluetooth.
+- Bluetooth to a SmartSpin2K recovers by itself from more problems: Bluetooth switched off and on, the SmartSpin2K not answering, or its setup only half done.
+- Riders already on a SmartSpin2K over Wi-Fi stay on Wi-Fi after updating; Bluetooth is the default for a new setup.
+- Over Bluetooth the help cards no longer ask for a Wi-Fi address, and Allow Bluetooth opens Gregario's app settings once Android has stopped asking.
+
 ## 0.1.4-test (Nov 30, 2026)
 
 - SmartSpin2K over Bluetooth: the connection no longer flickers between "Connected" and "Looking for" while the bike sits idle.
