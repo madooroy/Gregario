@@ -60,10 +60,23 @@ class MainActivity : ComponentActivity() {
     private val askBluetooth = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
         bluetoothOk = com.madooroy.gregario.trainer.BlePermissions.granted(this)
         if (bluetoothOk) Gregario.get(application).bluetoothGranted()
+        // Refused with "Don't ask again" (Android shows no dialog any more): the button opens Gregario's app settings.
+        else bluetoothBlocked = com.madooroy.gregario.trainer.BlePermissions.needed.none { shouldShowRequestPermissionRationale(it) }
     }
+    private var bluetoothBlocked = false
 
-    /** Asks for the Bluetooth permission (the SmartSpin2K over Bluetooth needs it). */
-    private fun requestBluetooth() {
+    /**
+     * Asks for the Bluetooth permission (the SmartSpin2K over Bluetooth needs it). From the button, once Android has
+     * stopped asking, opens Gregario's app settings instead, where it can be allowed (Fable review: the button did nothing).
+     */
+    private fun requestBluetooth(fromButton: Boolean = false) {
+        if (fromButton && bluetoothBlocked) {
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)))
+            }
+            return
+        }
         val needed = com.madooroy.gregario.trainer.BlePermissions.needed
         if (needed.isNotEmpty()) askBluetooth.launch(needed)
     }
@@ -211,7 +224,7 @@ class MainActivity : ComponentActivity() {
                     for ((bt, label) in listOf(true to "Bluetooth", false to "Wi-Fi")) {
                         val pick = {
                             gregario.setBike(choice.copy(bluetooth = bt, ss2kHost = address))
-                            if (bt && !com.madooroy.gregario.trainer.BlePermissions.granted(this@MainActivity)) requestBluetooth()
+                            if (bt && !com.madooroy.gregario.trainer.BlePermissions.granted(this@MainActivity)) requestBluetooth(fromButton = true)
                         }
                         if (choice.bluetooth == bt) Button(pick, enabled = !riding) { Text(label) }
                         else OutlinedButton(pick, enabled = !riding) { Text(label) }
@@ -219,7 +232,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (choice.bluetooth && !bluetoothOk) {
                     Spacer(Modifier.height(6.dp))
-                    Button({ requestBluetooth() }) { Text("Allow Bluetooth") }
+                    Button({ requestBluetooth(fromButton = true) }) { Text("Allow Bluetooth") }
                 }
             }
             if (ss2k && !choice.viaBluetooth) {

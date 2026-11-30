@@ -521,9 +521,9 @@ private fun RideTop(gregario: Gregario, s: PanelState) {
         // then the watt range. All left-aligned, with room around the ring and between the columns; each row is its own Row, so the pairs line up.
         val ftp = s.workoutFtp.takeIf { it > 0 } ?: s.ftp
         val tw = Modifier.weight(1f); val nw = Modifier.weight(1f)
-        // Three ways to ride a step: ERG holds the target; the Knob and the Shifters hand it to the rider. With the knob or
-        // the shifters the big number gives way to the word (Marc, Nov 26: "Knob is clearly where target watts should be"),
-        // and the line under it says what to aim for: the shifted target, or the step's range in watts.
+        // Three ways to ride a step: ERG holds the target; the Knob and the Shifters hand it to the rider. With the knob the
+        // big number gives way to the word (Marc, Nov 26: "Knob is clearly where target watts should be") and the line under
+        // it says what to aim for; with the shifters the big number is the shifted target, "Shift +N W" above, "plan" below.
         val shifting = s.shiftOffset != 0 && !s.riderControl
         val target = snap.targetWatts?.let { it + s.shiftOffset }
         val range = if (top != null && !pct.isNaN()) watts(pct, s.workoutFtp)?.let { lo ->

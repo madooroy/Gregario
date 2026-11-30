@@ -344,8 +344,13 @@ class Gregario private constructor(private val app: android.app.Application) {
         // SmartSpin2K chosen without a usable address: take the one found on the Wi-Fi (review: it said "type its
         // address" although one had been found).
         val found = ss2kFound
+        val wasBluetooth = bikeChoice.viaBluetooth
         settings.setBike(if (b.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K && b.host == null && found != null)
             b.copy(ss2kHost = found.host) else b)
+        // Still the SmartSpin2K over Bluetooth (the selected button tapped again, a Wi-Fi address saved for later): the
+        // connection doesn't change, so keep it. A new link on the old bridge would cut the old one's hand-back short
+        // and drop again when that bridge closes (Fable review, Nov 30).
+        if (wasBluetooth && settings.bike.value.viaBluetooth) { bikeChoice = settings.bike.value; publishBike(); return true }
         val old = link
         bikeChoice = settings.bike.value
         link = newLink(bikeChoice)
@@ -1014,8 +1019,9 @@ class Gregario private constructor(private val app: android.app.Application) {
                 if (pelotonTablet) BikeHelp("SmartSpin2K: no power yet", "Pedal a few strokes. Still 0 W? Check Grupetto is running " +
                     "with Bluetooth on: the SmartSpin2K gets its power from Grupetto.", openGrupetto = grupettoInstalled(now))
                 else BikeHelp("SmartSpin2K: no power yet", "Pedal a few strokes. Still 0 W? The SmartSpin2K needs a power source: " +
-                    "pair your power meter (or the bike's Bluetooth power) in the SmartSpin2K's own web page, " +
-                    "http://${bikeChoice.ss2kHost}.")
+                    "pair your power meter (or the bike's Bluetooth power) in the SmartSpin2K's own web page" +
+                    (if (bikeChoice.viaBluetooth || bikeChoice.ss2kHost.isBlank()) " (its address is on its setup guide)."
+                     else ", http://${bikeChoice.ss2kHost}."))
             else null
         }
         linkUpAt = 0L
@@ -1028,6 +1034,10 @@ class Gregario private constructor(private val app: android.app.Application) {
         return when {
             !ss2k -> BikeHelp("Grupetto isn't answering", "Open Grupetto and switch DirCon on in its settings. Gregario keeps trying " +
                 "and connects by itself.", openGrupetto = true)
+            // Over Bluetooth there is no address to type: say what the Bluetooth side is doing (Fable review, Nov 30).
+            bikeChoice.viaBluetooth -> BikeHelp("Looking for the SmartSpin2K over Bluetooth", (bridge?.status?.let { "$it. " } ?: "") +
+                "Switch it on and keep it near the tablet; Gregario finds it by itself. Disconnect Zwift or any other app " +
+                "using it over Bluetooth first.")
             bikeChoice.host == null -> BikeHelp("Looking for a SmartSpin2K", "Switch it on and put it on this tablet's Wi-Fi " +
                 "(see its setup guide); Gregario finds it by itself. Not found after a minute? Type its IP address.", typeAddress = true)
             else -> BikeHelp("SmartSpin2K isn't answering", "Check it's on and on this Wi-Fi (${bikeChoice.ss2kHost}). Gregario keeps " +

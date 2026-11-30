@@ -13,18 +13,14 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
-import java.io.DataInputStream
-import java.io.IOException
-import java.io.OutputStream
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.util.UUID
 
 /**
@@ -37,15 +33,17 @@ import java.util.UUID
  *
  * - Finds the SmartSpin2K by itself: the last one used ([savedAddress]) is connected directly; otherwise a scan for
  *   the FTMS service picks a device named SmartSpin2K (never this tablet's own Grupetto).
- * - The DirCon port is open only while the SmartSpin2K is connected and ready, so the DirCon client sees "no answer"
- *   (and retries quietly) rather than a connection that drops at once.
+ * - The DirCon port ([DirConServer]) is open only while the SmartSpin2K is connected and ready, so the DirCon client
+ *   sees "no answer" (and retries quietly) rather than a connection that drops at once.
  * - Notifications for bike data, the control point, machine status and heart rate are switched on as soon as it
  *   connects, and passed to the DirCon client as they come; control point writes go to the SmartSpin2K and their
  *   result goes back as DirCon's write reply.
- * - Losing the SmartSpin2K closes the DirCon connection (the client then owes the hand-back, as on Wi-Fi) and the
- *   bridge reconnects by itself, with a short wait between tries.
+ * - Anything that leaves the link half-working is treated as lost (Fable review, Nov 30): bike data or the control
+ *   point not switched on, a Bluetooth operation that never finishes, Bluetooth switched off, or Android no longer
+ *   counting the SmartSpin2K as connected. Losing it closes the DirCon connection (the client then owes the hand-back,
+ *   as on Wi-Fi; with no silence timeout over Bluetooth, this is how it learns) and the bridge reconnects by itself.
  *
- * Bluetooth calls run on the main thread, one at a time ([ops]); the DirCon side has its own two threads.
+ * Bluetooth calls run on the main thread, one at a time ([ops]); every socket write is on [DirConServer]'s own thread.
  */
 @SuppressLint("MissingPermission")   // Gregario.kt only starts a bridge once the Bluetooth permissions are granted
 class BleFtmsBridge(
@@ -56,8 +54,8 @@ class BleFtmsBridge(
     val port: Int = PORT,
 ) {
     private val app = context.applicationContext
-    private val adapter: BluetoothAdapter? =
-        (app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+    private val manager = app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+    private val adapter: BluetoothAdapter? = manager?.adapter
     private val main = Handler(Looper.getMainLooper())
 
     /** What the bridge is doing, for the panel and settings ("Searching over Bluetooth…"). */
@@ -69,17 +67,32 @@ class BleFtmsBridge(
     private var gatt: BluetoothGatt? = null
     private var scanning = false
     private var generation = 0
-    // Read by the DirCon thread too.
+    // Read by the DirCon threads too.
     private val characteristics = java.util.concurrent.ConcurrentHashMap<UUID, BluetoothGattCharacteristic>()
+
+    private val server = DirConServer(port, log,
+        knows = { characteristics.containsKey(it) },
+        onWrite = { uuid, data, reply ->
+            main.post {
+                val ch = characteristics[uuid]
+                if (ch == null || !ready || ops.size >= MAX_QUEUED) reply(false) else enqueue(Op.Write(ch, data, reply))
+            }
+        })
 
     // ---- Bluetooth: one operation at a time ----
     private sealed class Op {
         class Enable(val c: BluetoothGattCharacteristic) : Op()
-        class Write(val c: BluetoothGattCharacteristic, val data: ByteArray, val seq: Int) : Op()
+        class Write(val c: BluetoothGattCharacteristic, val data: ByteArray, val reply: (Boolean) -> Unit) : Op()
     }
     private val ops = ArrayDeque<Op>()
     private var current: Op? = null
-    private val opTimeout = Runnable { finishOp(false) }
+    private val opTimeout = Runnable {
+        // The Bluetooth stack stays busy after an operation that never finishes (before Android 13 every later one is
+        // refused): start the connection again rather than carrying on half-working.
+        val g = gatt ?: return@Runnable
+        log("Bluetooth bridge: no answer to a Bluetooth operation · reconnecting")
+        lose(g, "SmartSpin2K stopped answering over Bluetooth · reconnecting", 1_000)
+    }
 
     fun start() {
         main.removeCallbacks(stopLater)
@@ -87,6 +100,10 @@ class BleFtmsBridge(
         running = true
         generation++
         log("Bluetooth bridge: start")
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(app, adapterState,
+                IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.onFailure { log("Bluetooth bridge: no Bluetooth on/off updates: ${it.message}") }
         connectOrScan()
     }
 
@@ -102,12 +119,32 @@ class BleFtmsBridge(
         running = false
         generation++
         main.removeCallbacksAndMessages(null)
+        runCatching { app.unregisterReceiver(adapterState) }
         stopScan()
-        closeServer()
+        server.shutdown()
         runCatching { gatt?.disconnect() }; runCatching { gatt?.close() }
         gatt = null; ready = false; characteristics.clear(); ops.clear(); current = null
         status = "Off"
         log("Bluetooth bridge: stop")
+    }
+
+    /** Bluetooth switched off (no disconnect callback may come) or back on. */
+    private val adapterState = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val state = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            main.post {
+                if (!running) return@post
+                when (state) {
+                    BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
+                        stopScan()
+                        gatt?.let { drop(it) }
+                        status = "Bluetooth is off"
+                        log("Bluetooth bridge: Bluetooth switched off")
+                    }
+                    BluetoothAdapter.STATE_ON -> if (gatt == null && !scanning) { log("Bluetooth bridge: Bluetooth on"); connectOrScan() }
+                }
+            }
+        }
     }
 
     // ---- Finding and connecting ----
@@ -139,8 +176,20 @@ class BleFtmsBridge(
             }
         }
         override fun onScanFailed(errorCode: Int) {
-            main.post { log("Bluetooth bridge: scan failed $errorCode"); scanning = false; status = "Bluetooth search failed ($errorCode)"; retry(5_000) }
+            main.post { log("Bluetooth bridge: scan failed $errorCode"); stopScan(); status = "Bluetooth search failed ($errorCode)"; retry(5_000) }
         }
+    }
+
+    /** Ends a search that found nothing. Kept so [stopScan] cancels it: an old timer cut later searches short (review). */
+    private val scanTimeout = Runnable {
+        if (!scanning) return@Runnable
+        stopScan()
+        // Android 6-11 hands search results only to an app on screen (location in the foreground): from the panel
+        // alone a first search finds nothing. Once found, the SmartSpin2K is reconnected by address, no search needed.
+        status = if (Build.VERSION.SDK_INT < 31)
+            "No SmartSpin2K found over Bluetooth: is it on? The first time, open Gregario's screen so Android lets it search"
+        else "No SmartSpin2K found over Bluetooth: is it on?"
+        retry(5_000)
     }
 
     private fun scan() {
@@ -152,20 +201,32 @@ class BleFtmsBridge(
         runCatching { scanner.startScan(filters, settings, scanCallback) }.onFailure {
             scanning = false; status = "Bluetooth search failed"; log("Bluetooth bridge: scan: ${it.message}"); retry(5_000); return
         }
-        val gen = generation
-        main.postDelayed({
-            if (gen == generation && scanning) {
-                stopScan()
-                status = "No SmartSpin2K found over Bluetooth: is it on?"
-                retry(5_000)
-            }
-        }, SCAN_MS)
+        main.postDelayed(scanTimeout, SCAN_MS)
     }
 
     private fun stopScan() {
+        main.removeCallbacks(scanTimeout)
         if (!scanning) return
         scanning = false
         runCatching { adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
+    }
+
+    private var setupTimeout: Runnable? = null
+
+    /** Gives up on [g] if it isn't ready after [ms]: a saved device that's off is searched for instead. */
+    private fun giveUpAfter(g: BluetoothGatt, ms: Long, fromScan: Boolean) {
+        setupTimeout?.let { main.removeCallbacks(it) }
+        val gen = generation
+        val r = Runnable {
+            if (gen == generation && running && gatt === g && !ready) {
+                log("Bluetooth bridge: no answer from ${g.device.address}")
+                drop(g)
+                status = "SmartSpin2K didn't answer over Bluetooth"
+                if (fromScan) retry(5_000) else scan()
+            }
+        }
+        setupTimeout = r
+        main.postDelayed(r, ms)
     }
 
     private fun connect(device: BluetoothDevice, fromScan: Boolean) {
@@ -173,22 +234,42 @@ class BleFtmsBridge(
         val gen = generation
         val g = if (Build.VERSION.SDK_INT >= 23) device.connectGatt(app, false, callback(gen, fromScan), BluetoothDevice.TRANSPORT_LE)
             else device.connectGatt(app, false, callback(gen, fromScan))
+        if (g == null) { status = "Bluetooth connection failed"; retry(3_000); return }
         gatt = g
-        // A saved device that's off never answers: give up on it after a while and search instead.
-        main.postDelayed({
-            if (gen == generation && running && gatt === g && !ready) {
-                log("Bluetooth bridge: no answer from ${device.address}")
-                drop(g)
-                if (fromScan) retry(5_000) else { scan() }
-            }
-        }, CONNECT_MS)
+        giveUpAfter(g, CONNECT_MS, fromScan)
     }
 
     /** Lets go of [g] (disconnected or given up on); the DirCon side closes with it. */
     private fun drop(g: BluetoothGatt) {
-        if (gatt === g) { gatt = null; ready = false; characteristics.clear(); ops.clear(); current = null; main.removeCallbacks(opTimeout) }
+        if (gatt === g) {
+            gatt = null; ready = false; characteristics.clear(); ops.clear(); current = null
+            main.removeCallbacks(opTimeout); main.removeCallbacks(watch)
+            setupTimeout?.let { main.removeCallbacks(it) }; setupTimeout = null
+        }
         runCatching { g.disconnect() }; runCatching { g.close() }
-        closeServer()
+        server.close()
+    }
+
+    /** Lost (or half-working): drop it, say why, and connect again after [retryMs]. */
+    private fun lose(g: BluetoothGatt, why: String, retryMs: Long) {
+        drop(g)
+        status = why
+        retry(retryMs)
+    }
+
+    /** While ready: Android still counts the SmartSpin2K as connected (a disconnect callback can go missing). */
+    private val watch: Runnable = object : Runnable {
+        override fun run() {
+            val g = gatt ?: return
+            if (!ready) return
+            val state = runCatching { manager?.getConnectionState(g.device, BluetoothProfile.GATT) }.getOrNull()
+            if (state != null && state != BluetoothProfile.STATE_CONNECTED) {
+                log("Bluetooth bridge: SmartSpin2K no longer connected (state $state)")
+                lose(g, "Lost the SmartSpin2K over Bluetooth · reconnecting", 1_000)
+                return
+            }
+            main.postDelayed(this, WATCH_MS)
+        }
     }
 
     private fun callback(gen: Int, fromScan: Boolean) = object : BluetoothGattCallback() {
@@ -197,14 +278,16 @@ class BleFtmsBridge(
                 if (gen != generation || gatt !== g) { runCatching { g.close() }; return@post }
                 if (newState == BluetoothProfile.STATE_CONNECTED && st == BluetoothGatt.GATT_SUCCESS) {
                     status = "Connected over Bluetooth, setting up…"
+                    // The connect timer covered the connection only; setup (MTU, services, notifications) gets its own
+                    // (review: a link that connected at 9 s was dropped mid-setup).
+                    giveUpAfter(g, SETUP_MS, fromScan)
                     // A bigger MTU lets a full bike-data record through in one piece; then the services.
                     if (!g.requestMtu(MTU)) g.discoverServices()
                 } else {
                     val was = ready
                     log("Bluetooth bridge: disconnected (status $st)")
-                    drop(g)
-                    status = if (was) "Lost the SmartSpin2K over Bluetooth · reconnecting" else "SmartSpin2K didn't answer over Bluetooth"
-                    retry(if (was) 1_000 else 3_000)
+                    lose(g, if (was) "Lost the SmartSpin2K over Bluetooth · reconnecting" else "SmartSpin2K didn't answer over Bluetooth",
+                        if (was) 1_000 else 3_000)
                 }
             }
         }
@@ -219,7 +302,7 @@ class BleFtmsBridge(
                 val ftms = g.getService(FTMS_SERVICE)
                 if (st != BluetoothGatt.GATT_SUCCESS || ftms == null || ftms.getCharacteristic(CONTROL_POINT) == null) {
                     log("Bluetooth bridge: no fitness machine service on ${g.device.address}")
-                    drop(g); status = "That device isn't a SmartSpin2K"; retry(5_000)
+                    lose(g, "That device isn't a SmartSpin2K", 5_000)
                     return@post
                 }
                 characteristics.clear()
@@ -241,13 +324,13 @@ class BleFtmsBridge(
 
         // Android 13+ calls this one (overriding it stops it calling the old one: no double forwarding).
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
-            if (gen == generation) forward(c.uuid, value.copyOf())
+            if (gen == generation) server.notify(c.uuid, value.copyOf())
         }
 
         @Deprecated("Before Android 13")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
             val data = c.value ?: return
-            if (gen == generation) forward(c.uuid, data.copyOf())
+            if (gen == generation) server.notify(c.uuid, data.copyOf())
         }
     }
 
@@ -283,8 +366,16 @@ class BleFtmsBridge(
         val op = current ?: return
         current = null
         when (op) {
-            is Op.Enable -> if (!success) log("Bluetooth bridge: notifications not switched on for ${op.c.uuid}")
-            is Op.Write -> reply(MSG_WRITE, op.seq, if (success) 0 else 1, uuidBytes(op.c.uuid))
+            is Op.Enable -> if (!success) {
+                log("Bluetooth bridge: notifications not switched on for ${op.c.uuid}")
+                // Without bike data or the control point's answers the ride can't work: connect again. Heart rate and
+                // machine status are extras.
+                if (op.c.uuid == INDOOR_BIKE_DATA || op.c.uuid == CONTROL_POINT) {
+                    gatt?.let { lose(it, "SmartSpin2K's Bluetooth setup failed · trying again", 3_000) }
+                    return
+                }
+            }
+            is Op.Write -> op.reply(success)   // queued: DirConServer writes it on its own thread
         }
         next()
     }
@@ -293,99 +384,18 @@ class BleFtmsBridge(
     private fun becomeReady() {
         if (ready || gatt == null) return
         ready = true
+        setupTimeout?.let { main.removeCallbacks(it) }; setupTimeout = null
         status = "Connected over Bluetooth"
         log("Bluetooth bridge: ready")
+        main.removeCallbacks(watch); main.postDelayed(watch, WATCH_MS)
         openServer()
     }
 
-    // ---- The DirCon side, on this tablet only ----
-
-    @Volatile private var server: ServerSocket? = null
-    @Volatile private var client: Socket? = null
-    private var clientOut: OutputStream? = null
-    private val writeLock = Any()
-
     private fun openServer() {
-        if (server != null) return
-        val s = try {
-            ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 1) }
-        } catch (e: IOException) {
-            // The bridge being replaced may still hold the port for a few seconds (it lets a hand-back through): retry.
-            log("Bluetooth bridge: port $port: ${e.message}")
-            val gen = generation
-            main.postDelayed({ if (gen == generation && running && ready) openServer() }, 1_000)
-            return
-        }
-        server = s
-        Thread({ accept(s) }, "gregario-ble-accept").apply { isDaemon = true }.start()
-    }
-
-    private fun closeServer() {
-        runCatching { server?.close() }; server = null
-        closeClient()
-    }
-
-    private fun closeClient() {
-        synchronized(writeLock) { runCatching { client?.close() }; client = null; clientOut = null }
-    }
-
-    private fun accept(s: ServerSocket) {
-        while (!s.isClosed) {
-            val c = try { s.accept() } catch (_: IOException) { return }
-            c.tcpNoDelay = true
-            synchronized(writeLock) { runCatching { client?.close() }; client = c; clientOut = c.getOutputStream() }
-            Thread({ serve(c) }, "gregario-ble-dircon").apply { isDaemon = true }.start()
-        }
-    }
-
-    /** Reads the DirCon client's messages: notification requests (all on already) and control point writes. */
-    private fun serve(c: Socket) {
-        try {
-            val input = DataInputStream(c.getInputStream())
-            val header = ByteArray(6)
-            while (true) {
-                input.readFully(header)
-                val id = header[1].toInt() and 0xff
-                val seq = header[2].toInt() and 0xff
-                val length = ((header[4].toInt() and 0xff) shl 8) or (header[5].toInt() and 0xff)
-                val payload = ByteArray(length)
-                input.readFully(payload)
-                if (length < 16) { if (client === c) reply(id, seq, ERR_INVALID, ByteArray(0)); continue }
-                val uuid = uuidAt(payload)
-                when (id) {
-                    MSG_ENABLE_NOTIFICATIONS -> reply(id, seq, if (characteristics.containsKey(uuid)) 0 else ERR_NOT_FOUND, payload.copyOf(16))
-                    MSG_WRITE -> {
-                        val data = payload.copyOfRange(16, length)
-                        main.post {
-                            val ch = characteristics[uuid]
-                            if (client !== c) return@post
-                            if (ch == null || !ready) reply(MSG_WRITE, seq, ERR_NOT_FOUND, uuidBytes(uuid))
-                            else enqueue(Op.Write(ch, data, seq))
-                        }
-                    }
-                    else -> reply(id, seq, ERR_UNKNOWN, ByteArray(0))
-                }
-            }
-        } catch (_: IOException) {
-        } finally {
-            synchronized(writeLock) { if (client === c) { client = null; clientOut = null } }
-            runCatching { c.close() }
-        }
-    }
-
-    private fun forward(uuid: UUID, data: ByteArray) = send(MSG_NOTIFICATION, 0, 0, uuidBytes(uuid) + data)
-
-    private fun reply(id: Int, seq: Int, code: Int, payload: ByteArray) = send(id, seq, code, payload)
-
-    private fun send(id: Int, seq: Int, code: Int, payload: ByteArray) {
-        synchronized(writeLock) {
-            val o = clientOut ?: return
-            val msg = ByteArray(6 + payload.size)
-            msg[0] = 1; msg[1] = id.toByte(); msg[2] = seq.toByte(); msg[3] = code.toByte()
-            msg[4] = (payload.size shr 8).toByte(); msg[5] = payload.size.toByte()
-            payload.copyInto(msg, 6)
-            try { o.write(msg); o.flush() } catch (_: IOException) { runCatching { client?.close() }; client = null; clientOut = null }
-        }
+        if (server.open()) return
+        // The bridge being replaced may still hold the port for a few seconds (it lets a hand-back through): retry.
+        val gen = generation
+        main.postDelayed({ if (gen == generation && running && ready) openServer() }, 1_000)
     }
 
     companion object {
@@ -394,14 +404,11 @@ class BleFtmsBridge(
         private const val MTU = 185
         private const val SCAN_MS = 12_000L
         private const val CONNECT_MS = 10_000L
+        private const val SETUP_MS = 15_000L
         private const val OP_TIMEOUT_MS = 3_000L
-
-        private const val MSG_WRITE = 0x04
-        private const val MSG_ENABLE_NOTIFICATIONS = 0x05
-        private const val MSG_NOTIFICATION = 0x06
-        private const val ERR_UNKNOWN = 0x01
-        private const val ERR_NOT_FOUND = 0x03
-        private const val ERR_INVALID = 0x05
+        private const val WATCH_MS = 5_000L
+        /** Control point writes waiting for Bluetooth: more means it's stuck (DirConLink retries, it doesn't pile up). */
+        private const val MAX_QUEUED = 8
 
         private fun ble(short: Int): UUID = UUID.fromString(String.format("%08x-0000-1000-8000-00805f9b34fb", short))
         val FTMS_SERVICE: UUID = ble(0x1826)
@@ -418,18 +425,7 @@ class BleFtmsBridge(
             return ("smartspin" in n || "ss2k" in n) && "grupetto" !in n
         }
 
-        fun uuidBytes(u: UUID): ByteArray {
-            val b = ByteArray(16)
-            for (i in 0 until 8) b[i] = (u.mostSignificantBits ushr (56 - 8 * i)).toByte()
-            for (i in 0 until 8) b[8 + i] = (u.leastSignificantBits ushr (56 - 8 * i)).toByte()
-            return b
-        }
-
-        fun uuidAt(p: ByteArray): UUID {
-            var hi = 0L; var lo = 0L
-            for (i in 0 until 8) hi = (hi shl 8) or (p[i].toLong() and 0xff)
-            for (i in 8 until 16) lo = (lo shl 8) or (p[i].toLong() and 0xff)
-            return UUID(hi, lo)
-        }
+        fun uuidBytes(u: UUID): ByteArray = DirConServer.uuidBytes(u)
+        fun uuidAt(p: ByteArray): UUID = DirConServer.uuidAt(p)
     }
 }

@@ -119,7 +119,9 @@ class AppSettings(context: Context) : com.madooroy.gregario.upload.StravaStore {
     private val mutableBike = MutableStateFlow(com.madooroy.gregario.trainer.BikeChoice(
         com.madooroy.gregario.trainer.BikeChoice.Kind.of(prefs.getString("bike", null)), prefs.getString("ss2kHost", "").orEmpty(),
         // A SmartSpin2K over Bluetooth where the tablet has it (plug and play: no address to type, no Wi-Fi to lose).
-        prefs.getBoolean("ss2kBluetooth", hasBle)))
+        // Bluetooth is the default for a new setup only: a rider already on Wi-Fi (an address saved) stays on it after the
+        // update (Fable review, Nov 30: a working Wi-Fi SmartSpin2K was switched to Bluetooth).
+        prefs.getBoolean("ss2kBluetooth", hasBle && prefs.getString("ss2kHost", "").isNullOrBlank())))
     val bike: StateFlow<com.madooroy.gregario.trainer.BikeChoice> = mutableBike
     fun setBike(b: com.madooroy.gregario.trainer.BikeChoice) {
         val c = b.copy(ss2kHost = b.ss2kHost.trim(), bluetooth = b.bluetooth && hasBle)
