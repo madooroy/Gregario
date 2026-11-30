@@ -1,3 +1,8 @@
+**New in 0.1.3:**
+
+- Shifters: the big number is now the target you hold (for example 185 W), with "Shift +20 W" above it and "plan 165 W" below, instead of "Shifters" and "165 · +20".
+- A SmartSpin2K over Bluetooth: Gregario finds it by itself, with no address and no Wi-Fi, so a Wi-Fi drop can't touch the ride (main screen › Bike connection › SmartSpin2K › Connect over Bluetooth or Wi-Fi). Android asks once for Bluetooth (on older tablets, location).
+
 **New in 0.1.2:**
 
 - Update notice reads "New version 0.1.2 available (test build)", not "0.1.2-test … (test build)".

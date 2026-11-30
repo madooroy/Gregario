@@ -5,8 +5,12 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
-2. A SmartSpin2K over Bluetooth: Gregario finds it by itself, with no address and no Wi-Fi, so a Wi-Fi drop can't touch the ride (main screen › Bike connection › SmartSpin2K › Connect over Bluetooth or Wi-Fi). Android asks once for Bluetooth (on older tablets, location).
-1. Shifters: the big number is now the target you hold (for example 185 W), with "Shift +20 W" above it and "plan 165 W" below, instead of "Shifters" and "165 · +20".
+(nothing yet)
+
+## 0.1.3-test (Nov 30, 2026)
+
+- Shifters: the big number is now the target you hold (for example 185 W), with "Shift +20 W" above it and "plan 165 W" below, instead of "Shifters" and "165 · +20".
+- A SmartSpin2K over Bluetooth: Gregario finds it by itself, with no address and no Wi-Fi, so a Wi-Fi drop can't touch the ride (main screen › Bike connection › SmartSpin2K › Connect over Bluetooth or Wi-Fi). Android asks once for Bluetooth (on older tablets, location).
 
 ## 0.1.2-test (Nov 28, 2026)
 
