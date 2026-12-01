@@ -447,8 +447,14 @@ class BleFtmsBridge(
         if (discovering) return   // the MTU can be reported twice too
         discovering = true
         if (!g.discoverServices()) {
-            // Still busy with a slow MTU request: its answer starts discovery (or the setup timer gives up).
-            if (afterMtuWait) { discovering = false; return }
+            // Probably still busy with a slow MTU request: give it one more MTU_WAIT_MS (its answer may start discovery
+            // first), then a second refusal reconnects instead of waiting out the setup timer (Codex review).
+            if (afterMtuWait) {
+                discovering = false
+                val gen = generation
+                main.postDelayed({ if (gen == generation && gatt === g && settingUp && !discovering) discover(g) }, MTU_WAIT_MS)
+                return
+            }
             log("Bluetooth bridge: service discovery wouldn't start")
             lose(g, "SmartSpin2K's Bluetooth setup failed · trying again", 3_000)
         }
