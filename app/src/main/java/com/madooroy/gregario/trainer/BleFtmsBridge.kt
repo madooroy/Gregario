@@ -71,6 +71,10 @@ class BleFtmsBridge(
     /** When bike data last came, and when the bridge became ready (elapsedRealtime). */
     @Volatile private var lastDataAt = 0L
     private var readyAt = 0L
+    /** Connections in a row that brought no bike data. */
+    private var deafCount = 0
+    /** A lasting problem to show the rider even while a retry is connected (cleared when bike data comes). */
+    @Volatile var problem: String? = null; private set
     private var scanning = false
     private var generation = 0
     // Read by the DirCon threads too.
@@ -124,6 +128,7 @@ class BleFtmsBridge(
     private fun stopNow() {
         if (!running) return
         running = false
+        problem = null; deafCount = 0
         if (owner === this) owner = null
         generation++
         main.removeCallbacksAndMessages(null)
@@ -284,13 +289,18 @@ class BleFtmsBridge(
                 lose(g, "Lost the SmartSpin2K over Bluetooth · reconnecting", 1_000)
                 return
             }
-            // A SmartSpin2K sends bike data several times a second, pedaling or not. None for a while: connected but
+            // A SmartSpin2K sends bike data twice a second, pedaling or not (only an update in progress stops it). None for a while: connected but
             // deaf, as on Dec 1 (a Bike+ whose SmartSpin2K reads its power from this tablet, on firmware before the fix
             // for clients on its own link). Say so and try again, slowly, rather than showing "Connected" with nothing.
             val now = android.os.SystemClock.elapsedRealtime()
+            if (lastDataAt > readyAt) { deafCount = 0; problem = null }
             if (now - maxOf(readyAt, lastDataAt) > NO_DATA_MS) {
-                log("Bluetooth bridge: no bike data for ${NO_DATA_MS / 1000} s · reconnecting")
-                lose(g, "SmartSpin2K sends no data over Bluetooth: update its firmware, or use Wi-Fi", 10_000)
+                deafCount++
+                log("Bluetooth bridge: no bike data for ${NO_DATA_MS / 1000} s · reconnecting ($deafCount)")
+                problem = "sends no data over Bluetooth: update its firmware, or use Wi-Fi"
+                // A few quick tries, then once a minute: a SmartSpin2K that can't send won't start to on its own
+                // (and one being updated sends nothing for a while).
+                lose(g, "SmartSpin2K ${problem}", if (deafCount < 3) 10_000 else 60_000)
                 return
             }
             main.postDelayed(this, WATCH_MS)

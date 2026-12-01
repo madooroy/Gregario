@@ -209,9 +209,9 @@ class Gregario private constructor(private val app: android.app.Application) {
         DirConLink(host = b.host ?: "", port = b.port, clock = { SystemClock.elapsedRealtime() }, log = { Timber.tag(LOG_TAG).i(it) },
             name = b.name, lookFor = b.lookFor, handBackCommand = b.handBack, holdsAfterDisconnect = b.holdsAfterDisconnect,
             holdsThroughStops = b.holdsThroughStops, followsShifts = b.followsShifts,
-            // Over Bluetooth no silence timeout: the SS2K sends bike data only when something changes (Nov 30: idle at 0 W
-            // the link dropped every 3 s and the status flickered), and the bridge on this tablet closes the link the
-            // moment Bluetooth drops, so a silently dead connection can't happen.
+            // Over Bluetooth no silence timeout here: the bridge watches for bike data itself (an SS2K sends it twice a
+            // second, idle or not) and closes this link when Bluetooth drops or the data stops. (Nov 30's flicker was the
+            // SS2K not sending to a client on its own link at all, found Dec 1, not an idle SS2K going quiet.)
             readTimeoutMs = when {
                 b.viaBluetooth -> DirConLink.NO_READ_TIMEOUT
                 b.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K -> DirConLink.SS2K_READ_TIMEOUT_MS
@@ -323,6 +323,7 @@ class Gregario private constructor(private val app: android.app.Application) {
         val b = bridge
         return when {
             b != null && !bluetoothAllowed() -> "SmartSpin2K over Bluetooth: allow Bluetooth in Gregario's settings"
+            b?.problem != null -> "SmartSpin2K: ${b.problem}"   // shown through each retry, not only while it is down
             b != null && !link.connected && !b.ready ->
                 if (com.madooroy.gregario.trainer.BlePermissions.locationOffBlocksSearch(app) && settings.ss2kBleAddress.isEmpty())
                     "SmartSpin2K over Bluetooth: turn on the tablet's Location setting so Android lets Gregario search"
