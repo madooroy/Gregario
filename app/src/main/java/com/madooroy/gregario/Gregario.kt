@@ -328,6 +328,7 @@ class Gregario private constructor(private val app: android.app.Application) {
                 if (com.madooroy.gregario.trainer.BlePermissions.locationOffBlocksSearch(app) && settings.ss2kBleAddress.isEmpty())
                     "SmartSpin2K over Bluetooth: turn on the tablet's Location setting so Android lets Gregario search"
                 else "SmartSpin2K: ${b.status}"
+            b != null && b.waitingForData -> "SmartSpin2K: connected over Bluetooth, waiting for bike data…"
             bikeChoice.host == null -> "Looking for ${bikeChoice.name}: ${bikeChoice.lookFor}"
             else -> link.describe()
         }

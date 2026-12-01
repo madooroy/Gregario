@@ -70,11 +70,13 @@ class BleFtmsBridge(
     private var discovering = false
     /** When bike data last came, and when the bridge became ready (elapsedRealtime). */
     @Volatile private var lastDataAt = 0L
-    private var readyAt = 0L
+    @Volatile private var readyAt = 0L
     /** Connections in a row that brought no bike data. */
     private var deafCount = 0
     /** A lasting problem to show the rider even while a retry is connected (cleared when bike data comes). */
     @Volatile var problem: String? = null; private set
+    /** Ready, but no bike data since: the panel says it is waiting rather than "ready" (review, Dec 1). */
+    val waitingForData: Boolean get() = ready && lastDataAt <= readyAt
     private var scanning = false
     private var generation = 0
     // Read by the DirCon threads too.
@@ -152,6 +154,7 @@ class BleFtmsBridge(
                         stopScan()
                         gatt?.let { drop(it) }
                         status = "Bluetooth is off"
+                        problem = null; deafCount = 0
                         log("Bluetooth bridge: Bluetooth switched off")
                     }
                     BluetoothAdapter.STATE_ON -> if (gatt == null && !scanning) { log("Bluetooth bridge: Bluetooth on"); connectOrScan() }
@@ -239,6 +242,7 @@ class BleFtmsBridge(
         val r = Runnable {
             if (gen == generation && running && gatt === g && !ready) {
                 log("Bluetooth bridge: no answer from ${g.device.address}")
+                problem = null   // off or out of range now: not the no-data problem
                 drop(g)
                 status = "SmartSpin2K didn't answer over Bluetooth"
                 if (fromScan) retry(5_000) else scan()
@@ -296,11 +300,20 @@ class BleFtmsBridge(
             if (lastDataAt > readyAt) { deafCount = 0; problem = null }
             if (now - maxOf(readyAt, lastDataAt) > NO_DATA_MS) {
                 deafCount++
-                log("Bluetooth bridge: no bike data for ${NO_DATA_MS / 1000} s · reconnecting ($deafCount)")
                 problem = "sends no data over Bluetooth: update its firmware, or use Wi-Fi"
-                // A few quick tries, then once a minute: a SmartSpin2K that can't send won't start to on its own
-                // (and one being updated sends nothing for a while).
-                lose(g, "SmartSpin2K ${problem}", if (deafCount < 3) 10_000 else 60_000)
+                // First switch bike data on again over the same connection. Dropping it can take Android's whole link to
+                // the SmartSpin2K down when it is the SmartSpin2K's own link to this tablet (it reads its power over it),
+                // so reconnect only after DEAF_REENABLES tries, then once a minute (an update in progress sends nothing too).
+                val bikeData = characteristics[INDOOR_BIKE_DATA]
+                if (deafCount <= DEAF_REENABLES && bikeData != null) {
+                    log("Bluetooth bridge: no bike data for ${NO_DATA_MS / 1000} s · switching it on again ($deafCount)")
+                    readyAt = now
+                    enqueue(Op.Enable(bikeData))
+                    main.postDelayed(this, WATCH_MS)
+                    return
+                }
+                log("Bluetooth bridge: no bike data for ${NO_DATA_MS / 1000} s · reconnecting ($deafCount)")
+                lose(g, "SmartSpin2K ${problem}", 60_000)
                 return
             }
             main.postDelayed(this, WATCH_MS)
@@ -319,7 +332,9 @@ class BleFtmsBridge(
                     // (review: a link that connected at 9 s was dropped mid-setup).
                     giveUpAfter(g, SETUP_MS, fromScan)
                     // A bigger MTU lets a full bike-data record through in one piece; then the services.
+                    // Some links never report the MTU (it was already exchanged): go on without it after a moment.
                     if (!g.requestMtu(MTU)) discover(g)
+                    else main.postDelayed({ if (gen == generation && gatt === g && settingUp) discover(g, afterMtuWait = true) }, MTU_WAIT_MS)
                 } else {
                     val was = ready
                     log("Bluetooth bridge: disconnected (status $st)")
@@ -428,10 +443,15 @@ class BleFtmsBridge(
         next()
     }
 
-    private fun discover(g: BluetoothGatt) {
+    private fun discover(g: BluetoothGatt, afterMtuWait: Boolean = false) {
         if (discovering) return   // the MTU can be reported twice too
         discovering = true
-        g.discoverServices()
+        if (!g.discoverServices()) {
+            // Still busy with a slow MTU request: its answer starts discovery (or the setup timer gives up).
+            if (afterMtuWait) { discovering = false; return }
+            log("Bluetooth bridge: service discovery wouldn't start")
+            lose(g, "SmartSpin2K's Bluetooth setup failed · trying again", 3_000)
+        }
     }
 
     /** All notifications on: open the DirCon port for Gregario's link. */
@@ -463,6 +483,9 @@ class BleFtmsBridge(
         private const val OP_TIMEOUT_MS = 3_000L
         private const val WATCH_MS = 5_000L
         private const val NO_DATA_MS = 10_000L
+        /** No-data periods answered by switching bike data on again before reconnecting. */
+        private const val DEAF_REENABLES = 3
+        private const val MTU_WAIT_MS = 1_500L
 
         /** The bridge talking to the SmartSpin2K now (main thread only): a new one waits for the old one to stop. */
         private var owner: BleFtmsBridge? = null
