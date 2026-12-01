@@ -1,3 +1,8 @@
+**New in 0.1.7:**
+
+- Bluetooth: when the SmartSpin2K sends no data, Gregario first switches its data on again over the same connection before reconnecting (reconnecting could cut the SmartSpin2K's own link to the tablet).
+- Bluetooth: says "waiting for bike data" until data arrives, instead of "ready"; a stuck setup reconnects in seconds instead of 15 s; the no-data message clears when Bluetooth goes off or the SmartSpin2K is out of range.
+
 **New in 0.1.6:**
 
 - SmartSpin2K over Bluetooth on a Bike+: works with SmartSpin2K firmware that sends to an app on the tablet it reads its power from (until then Gregario says it gets no data and suggests Wi-Fi).
