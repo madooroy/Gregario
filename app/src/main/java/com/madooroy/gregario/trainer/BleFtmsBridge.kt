@@ -65,6 +65,12 @@ class BleFtmsBridge(
 
     private var running = false
     private var gatt: BluetoothGatt? = null
+    /** Setup already begun on [gatt]: Android can report "connected" and the MTU twice on a link already up (Dec 1). */
+    private var settingUp = false
+    private var discovering = false
+    /** When bike data last came, and when the bridge became ready (elapsedRealtime). */
+    @Volatile private var lastDataAt = 0L
+    private var readyAt = 0L
     private var scanning = false
     private var generation = 0
     // Read by the DirCon threads too.
@@ -118,6 +124,7 @@ class BleFtmsBridge(
     private fun stopNow() {
         if (!running) return
         running = false
+        if (owner === this) owner = null
         generation++
         main.removeCallbacksAndMessages(null)
         runCatching { app.unregisterReceiver(adapterState) }
@@ -152,6 +159,12 @@ class BleFtmsBridge(
 
     private fun connectOrScan() {
         if (!running) return
+        // One bridge talks to the SmartSpin2K at a time: one being replaced still sends the old link's hand-back for a few
+        // seconds. Two at once share Android's one link to it and stall each other's setup (Dec 1: a second bridge at ride
+        // start, "no answer to a Bluetooth operation"). Wait for it.
+        val other = owner
+        if (other != null && other !== this) { status = "Waiting for the previous Bluetooth connection to close…"; retry(500); return }
+        owner = this
         val a = adapter
         if (a == null) { status = "This tablet has no Bluetooth"; return }
         if (!a.isEnabled) { status = "Bluetooth is off"; retry(5_000); return }
@@ -231,6 +244,8 @@ class BleFtmsBridge(
     }
 
     private fun connect(device: BluetoothDevice, fromScan: Boolean) {
+        gatt?.let { drop(it) }   // never two connections from one bridge
+        settingUp = false; discovering = false
         status = "Connecting over Bluetooth…"
         val gen = generation
         val g = if (Build.VERSION.SDK_INT >= 23) device.connectGatt(app, false, callback(gen, fromScan), BluetoothDevice.TRANSPORT_LE)
@@ -243,7 +258,7 @@ class BleFtmsBridge(
     /** Lets go of [g] (disconnected or given up on); the DirCon side closes with it. */
     private fun drop(g: BluetoothGatt) {
         if (gatt === g) {
-            gatt = null; ready = false; characteristics.clear(); ops.clear(); current = null
+            gatt = null; ready = false; characteristics.clear(); ops.clear(); current = null; settingUp = false; discovering = false
             main.removeCallbacks(opTimeout); main.removeCallbacks(watch)
             setupTimeout?.let { main.removeCallbacks(it) }; setupTimeout = null
         }
@@ -269,6 +284,15 @@ class BleFtmsBridge(
                 lose(g, "Lost the SmartSpin2K over Bluetooth · reconnecting", 1_000)
                 return
             }
+            // A SmartSpin2K sends bike data several times a second, pedaling or not. None for a while: connected but
+            // deaf, as on Dec 1 (a Bike+ whose SmartSpin2K reads its power from this tablet, on firmware before the fix
+            // for clients on its own link). Say so and try again, slowly, rather than showing "Connected" with nothing.
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - maxOf(readyAt, lastDataAt) > NO_DATA_MS) {
+                log("Bluetooth bridge: no bike data for ${NO_DATA_MS / 1000} s · reconnecting")
+                lose(g, "SmartSpin2K sends no data over Bluetooth: update its firmware, or use Wi-Fi", 10_000)
+                return
+            }
             main.postDelayed(this, WATCH_MS)
         }
     }
@@ -278,12 +302,14 @@ class BleFtmsBridge(
             main.post {
                 if (gen != generation || gatt !== g) { runCatching { g.close() }; return@post }
                 if (newState == BluetoothProfile.STATE_CONNECTED && st == BluetoothGatt.GATT_SUCCESS) {
+                    if (settingUp) return@post   // reported twice: set up once
+                    settingUp = true
                     status = "Connected over Bluetooth, setting up…"
                     // The connect timer covered the connection only; setup (MTU, services, notifications) gets its own
                     // (review: a link that connected at 9 s was dropped mid-setup).
                     giveUpAfter(g, SETUP_MS, fromScan)
                     // A bigger MTU lets a full bike-data record through in one piece; then the services.
-                    if (!g.requestMtu(MTU)) g.discoverServices()
+                    if (!g.requestMtu(MTU)) discover(g)
                 } else {
                     val was = ready
                     log("Bluetooth bridge: disconnected (status $st)")
@@ -294,12 +320,12 @@ class BleFtmsBridge(
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, st: Int) {
-            main.post { if (gen == generation && gatt === g) g.discoverServices() }
+            main.post { if (gen == generation && gatt === g && settingUp) discover(g) }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, st: Int) {
             main.post {
-                if (gen != generation || gatt !== g) return@post
+                if (gen != generation || gatt !== g || ready || characteristics.isNotEmpty()) return@post   // once per connection
                 val ftms = g.getService(FTMS_SERVICE)
                 if (st != BluetoothGatt.GATT_SUCCESS || ftms == null || ftms.getCharacteristic(CONTROL_POINT) == null) {
                     log("Bluetooth bridge: no fitness machine service on ${g.device.address}")
@@ -325,13 +351,13 @@ class BleFtmsBridge(
 
         // Android 13+ calls this one (overriding it stops it calling the old one: no double forwarding).
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
-            if (gen == generation) server.notify(c.uuid, value.copyOf())
+            if (gen == generation) { if (c.uuid == INDOOR_BIKE_DATA) lastDataAt = android.os.SystemClock.elapsedRealtime(); server.notify(c.uuid, value.copyOf()) }
         }
 
         @Deprecated("Before Android 13")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
             val data = c.value ?: return
-            if (gen == generation) server.notify(c.uuid, data.copyOf())
+            if (gen == generation) { if (c.uuid == INDOOR_BIKE_DATA) lastDataAt = android.os.SystemClock.elapsedRealtime(); server.notify(c.uuid, data.copyOf()) }
         }
     }
 
@@ -392,10 +418,17 @@ class BleFtmsBridge(
         next()
     }
 
+    private fun discover(g: BluetoothGatt) {
+        if (discovering) return   // the MTU can be reported twice too
+        discovering = true
+        g.discoverServices()
+    }
+
     /** All notifications on: open the DirCon port for Gregario's link. */
     private fun becomeReady() {
         if (ready || gatt == null) return
         ready = true
+        readyAt = android.os.SystemClock.elapsedRealtime()
         setupTimeout?.let { main.removeCallbacks(it) }; setupTimeout = null
         status = "Connected over Bluetooth"
         log("Bluetooth bridge: ready")
@@ -419,6 +452,10 @@ class BleFtmsBridge(
         private const val SETUP_MS = 15_000L
         private const val OP_TIMEOUT_MS = 3_000L
         private const val WATCH_MS = 5_000L
+        private const val NO_DATA_MS = 10_000L
+
+        /** The bridge talking to the SmartSpin2K now (main thread only): a new one waits for the old one to stop. */
+        private var owner: BleFtmsBridge? = null
         /** Control point writes waiting for Bluetooth: more means it's stuck (DirConLink retries, it doesn't pile up). */
         private const val MAX_QUEUED = 8
 
