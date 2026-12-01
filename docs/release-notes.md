@@ -1,3 +1,8 @@
+**New in 0.1.6:**
+
+- SmartSpin2K over Bluetooth on a Bike+: works with SmartSpin2K firmware that sends to an app on the tablet it reads its power from (until then Gregario says it gets no data and suggests Wi-Fi).
+- Bluetooth: one connection to the SmartSpin2K at a time, set up once, and a clear message when it sends no data.
+
 **New in 0.1.5:**
 
 - Fixed a crash over Bluetooth: Gregario stopped at the first ERG command (or the hand-back at the end) with a SmartSpin2K over Bluetooth.
