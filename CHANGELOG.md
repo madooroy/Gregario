@@ -5,7 +5,7 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
-(nothing yet)
+- SmartSpin2K: a new setup connects over Wi-Fi by default. Bluetooth needs SmartSpin2K firmware that isn't released yet; choose it under Bike connection once yours has it. A rider who already chose Bluetooth keeps it.
 
 ## 0.1.8-test (Dec 1, 2026)
 
