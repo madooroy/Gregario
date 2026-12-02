@@ -285,6 +285,7 @@ private fun TodayList(gregario: Gregario, s: PanelState) {
             }
         }, Modifier.padding(start = 6.dp), pad = 10.dp)
     }
+    DisplayRow(gregario)
     // Gregario rides through Grupetto's DirCon: say so plainly when Grupetto isn't there (the card, once 10 s have gone).
     s.bikeHelp?.let { BikeHelpCard(gregario, it) } ?: s.bikeLink?.let { Text(it, fontSize = 12.sp, color = NoteFg) }
     s.message?.let { Text(it, fontSize = 12.sp, color = Dim) }
@@ -350,7 +351,7 @@ private fun Full(gregario: Gregario, s: PanelState) {
                 if (dx < -40f) page = 1 else if (dx > 40f) page = 0
             }) { change, amount -> change.consume(); dx += amount }
         }) {
-        if (page == 1) DetailsBottom(s) else ChartsBottom(s)
+        if (page == 1) DetailsBottom(gregario, s) else ChartsBottom(s)
     }
     PageDots(page) { page = it }
     IntensityRow(gregario, snap.intensityPct)
@@ -673,7 +674,7 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier, al
 
 /** Bottom page 2 (swipe): this interval's averages, the ride so far, and the next steps (up to [COMING_UP]). */
 @Composable
-private fun DetailsBottom(s: PanelState) {
+private fun DetailsBottom(gregario: Gregario, s: PanelState) {
     val w = s.workout!!; val snap = s.snap!!; val st = s.stats
     // Compact so all the COMING UP lines fit in the fixed bottom height (three left room for more, Nov 25 ride).
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -686,7 +687,8 @@ private fun DetailsBottom(s: PanelState) {
                 st?.let { "TSS ${it.tss}" } ?: "–")
         }
         Text("Coming up", fontSize = 11.sp, color = Dim)
-        val next = ((snap.stepIndex + 1)..minOf(w.steps.lastIndex, snap.stepIndex + COMING_UP)).toList()
+        // Two lines fewer: the bottom of this page holds the panel's size and opacity (Marc, Dec 2).
+        val next = ((snap.stepIndex + 1)..minOf(w.steps.lastIndex, snap.stepIndex + COMING_UP - 2)).toList()
         if (next.isEmpty()) Text("Last step", fontSize = 13.sp, color = Dim)
         for (i in next) {
             val step = w.steps[i]
@@ -718,6 +720,29 @@ private fun DetailsBottom(s: PanelState) {
                     textAlign = TextAlign.End, modifier = Modifier.width(52.dp))
             }
         }
+        Spacer(Modifier.weight(1f))
+        DisplayRow(gregario)
+    }
+}
+
+/**
+ * Panel size (A- / A+) and opacity (◐- see-through / ◐+ solid), one step a tap, on the panel itself: on its home
+ * screen and at the bottom of the ride's Details page, so the settings screen isn't needed mid-ride (Marc, Dec 2).
+ */
+@Composable
+private fun DisplayRow(gregario: Gregario) {
+    val scale by gregario.settings.panelScale.collectAsState()
+    val opacity by gregario.settings.panelOpacity.collectAsState()
+    fun <T> step(list: List<T>, now: T, by: Int) = list[(list.indexOf(now).let { if (it < 0) 0 else it } + by).coerceIn(0, list.lastIndex)]
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Pill("A−", { gregario.settings.setPanelScale(step(PANEL_SIZES, scale, -1)) }, pad = 8.dp)
+        Text("$scale%", fontSize = 12.sp, color = Dim, maxLines = 1, softWrap = false)
+        Pill("A+", { gregario.settings.setPanelScale(step(PANEL_SIZES, scale, +1)) }, pad = 8.dp)
+        Spacer(Modifier.weight(1f))
+        // The list runs solid to see-through: ◐− moves along it, ◐+ back.
+        Pill("◐−", { gregario.settings.setPanelOpacity(step(PANEL_OPACITY, opacity, +1)) }, pad = 8.dp)
+        Text("$opacity%", fontSize = 12.sp, color = Dim, maxLines = 1, softWrap = false)
+        Pill("◐+", { gregario.settings.setPanelOpacity(step(PANEL_OPACITY, opacity, -1)) }, pad = 8.dp)
     }
 }
 
