@@ -122,7 +122,9 @@ class AppSettings(context: Context) : com.madooroy.gregario.upload.StravaStore {
         // reads its power from Grupetto on this same tablet, so Gregario rides that link, which needs SmartSpin2K
         // firmware with doudar/SmartSpin2k #789 (not released yet): stock firmware sends no data. Another tablet has no
         // such link and works with any firmware. A rider's own choice is kept. Peloton: Bluetooth too once #789 ships.
-        prefs.getBoolean("ss2kBluetooth", hasBle && !com.madooroy.gregario.trainer.Machine.isPeloton(context))))
+        // An address saved without this key is a 0.1.0-0.1.2 Wi-Fi setup: it stays on Wi-Fi (review, Dec 2).
+        prefs.getBoolean("ss2kBluetooth", hasBle && prefs.getString("ss2kHost", "").isNullOrBlank() &&
+            !com.madooroy.gregario.trainer.Machine.isPeloton(context))))
     val bike: StateFlow<com.madooroy.gregario.trainer.BikeChoice> = mutableBike
     fun setBike(b: com.madooroy.gregario.trainer.BikeChoice) {
         val c = b.copy(ss2kHost = b.ss2kHost.trim(), bluetooth = b.bluetooth && hasBle)

@@ -68,6 +68,8 @@ class BleFtmsBridge(
     /** Setup already begun on [gatt]: Android can report "connected" and the MTU twice on a link already up (Dec 1). */
     private var settingUp = false
     private var discovering = false
+    /** Discovery went out on the MTU wait, before the MTU answer: Android may have dropped it silently (review, Dec 2). */
+    private var discoveredEarly = false
     /** When bike data last came, and when the bridge became ready (elapsedRealtime). */
     @Volatile private var lastDataAt = 0L
     @Volatile private var readyAt = 0L
@@ -254,7 +256,7 @@ class BleFtmsBridge(
 
     private fun connect(device: BluetoothDevice, fromScan: Boolean) {
         gatt?.let { drop(it) }   // never two connections from one bridge
-        settingUp = false; discovering = false
+        settingUp = false; discovering = false; discoveredEarly = false
         status = "Connecting over Bluetooth…"
         val gen = generation
         val g = if (Build.VERSION.SDK_INT >= 23) device.connectGatt(app, false, callback(gen, fromScan), BluetoothDevice.TRANSPORT_LE)
@@ -267,7 +269,7 @@ class BleFtmsBridge(
     /** Lets go of [g] (disconnected or given up on); the DirCon side closes with it. */
     private fun drop(g: BluetoothGatt) {
         if (gatt === g) {
-            gatt = null; ready = false; characteristics.clear(); ops.clear(); current = null; settingUp = false; discovering = false
+            gatt = null; ready = false; characteristics.clear(); ops.clear(); current = null; settingUp = false; discovering = false; discoveredEarly = false
             main.removeCallbacks(opTimeout); main.removeCallbacks(watch)
             setupTimeout?.let { main.removeCallbacks(it) }; setupTimeout = null
         }
@@ -347,7 +349,16 @@ class BleFtmsBridge(
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, st: Int) {
-            main.post { if (gen == generation && gatt === g && settingUp) discover(g) }
+            main.post {
+                if (gen != generation || gatt !== g || !settingUp) return@post
+                // A discovery sent on the MTU wait while the exchange was still pending is accepted and silently lost:
+                // now that the MTU has answered, ask again (a second answer is ignored by onServicesDiscovered).
+                if (discovering && discoveredEarly && characteristics.isEmpty()) {
+                    discoveredEarly = false
+                    log("Bluetooth bridge: MTU answered after the wait · discovering again")
+                    g.discoverServices()
+                } else discover(g)
+            }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, st: Int) {
@@ -448,6 +459,7 @@ class BleFtmsBridge(
     private fun discover(g: BluetoothGatt, afterMtuWait: Boolean = false) {
         if (discovering) return   // the MTU can be reported twice too
         discovering = true
+        discoveredEarly = afterMtuWait
         if (!g.discoverServices()) {
             // Probably still busy with a slow MTU request: give it one more MTU_WAIT_MS (its answer may start discovery
             // first), then a second refusal reconnects instead of waiting out the setup timer (Codex review).
