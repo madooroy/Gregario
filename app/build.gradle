@@ -17,8 +17,8 @@ android {
         applicationId "com.madooroy.gregario"
         minSdk 21
         targetSdk 34
-        versionCode 9
-        versionName "0.1.8"
+        versionCode 10
+        versionName "0.1.9"
         vectorDrawables.useSupportLibrary true
     }
 

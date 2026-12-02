@@ -118,10 +118,11 @@ class AppSettings(context: Context) : com.madooroy.gregario.upload.StravaStore {
      */
     private val mutableBike = MutableStateFlow(com.madooroy.gregario.trainer.BikeChoice(
         com.madooroy.gregario.trainer.BikeChoice.Kind.of(prefs.getString("bike", null)), prefs.getString("ss2kHost", "").orEmpty(),
-        // Wi-Fi by default. Bluetooth works only with SmartSpin2K firmware that notifies clients on its own links
-        // (doudar/SmartSpin2k #789, not in a release yet): on stock firmware a new rider would get "sends no data" on the
-        // first ride. A rider who chose Bluetooth keeps it. Make Bluetooth the default again once that firmware ships.
-        prefs.getBoolean("ss2kBluetooth", false)))
+        // Bluetooth by default (plug and play, like Zwift), except on a Peloton tablet. There the SmartSpin2K usually
+        // reads its power from Grupetto on this same tablet, so Gregario rides that link, which needs SmartSpin2K
+        // firmware with doudar/SmartSpin2k #789 (not released yet): stock firmware sends no data. Another tablet has no
+        // such link and works with any firmware. A rider's own choice is kept. Peloton: Bluetooth too once #789 ships.
+        prefs.getBoolean("ss2kBluetooth", hasBle && !com.madooroy.gregario.trainer.Machine.isPeloton(context))))
     val bike: StateFlow<com.madooroy.gregario.trainer.BikeChoice> = mutableBike
     fun setBike(b: com.madooroy.gregario.trainer.BikeChoice) {
         val c = b.copy(ss2kHost = b.ss2kHost.trim(), bluetooth = b.bluetooth && hasBle)

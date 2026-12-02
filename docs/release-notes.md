@@ -1,3 +1,7 @@
+**New in 0.1.9:**
+
+- SmartSpin2K: a new setup connects over Bluetooth on a regular Android tablet (no address, no Wi-Fi needed), and over Wi-Fi on a Peloton tablet, where Bluetooth needs SmartSpin2K firmware that isn't released yet. A rider's own choice is kept.
+
 **New in 0.1.8:**
 
 - Bluetooth: fixed 0.1.7 never finishing its connection to the SmartSpin2K (it went on before the tablet had answered its first request, and the tablet dropped what came next).

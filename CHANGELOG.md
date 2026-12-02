@@ -5,7 +5,11 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
-- SmartSpin2K: a new setup connects over Wi-Fi by default. Bluetooth needs SmartSpin2K firmware that isn't released yet; choose it under Bike connection once yours has it. A rider who already chose Bluetooth keeps it.
+(nothing yet)
+
+## 0.1.9-test (Dec 2, 2026)
+
+- SmartSpin2K: a new setup connects over Bluetooth on a regular Android tablet (no address, no Wi-Fi needed), and over Wi-Fi on a Peloton tablet, where Bluetooth needs SmartSpin2K firmware that isn't released yet. A rider's own choice is kept.
 
 ## 0.1.8-test (Dec 1, 2026)
 
