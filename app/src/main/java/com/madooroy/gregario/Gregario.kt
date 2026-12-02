@@ -705,16 +705,11 @@ class Gregario private constructor(private val app: android.app.Application) {
         // Just the basics plus total output, no app name, no per-interval lines
         // (intervals.icu shows every interval as a lap). FTP tests keep their result lines.
         return listOfNotNull(
-            // "a Peloton Bike+" when the tablet says which Peloton it is (Marc: Strava said "a Peloton bike" for his Bike+).
-            // Off a Peloton the bike is unknown: just "Ridden with a SmartSpin2K."
-            (machine?.let { "on a $it" } ?: if (pelotonTablet) "on a Peloton bike" else null).let { on ->
-                val bike = on?.let { "Ridden $it" } ?: "Ridden"
-                when {
-                    bikeChoice.kind == com.madooroy.gregario.trainer.BikeChoice.Kind.SS2K -> "$bike with a SmartSpin2K."
-                    s.noErgBike -> "$bike, following the targets."
-                    else -> "$bike through Grupetto."
-                }
-            },
+            // Just the bike (Marc, Dec 2): "Ridden on a Peloton Bike+." however Gregario rode it (Grupetto or a SmartSpin2K);
+            // the ride file still names the device. "a Peloton Bike+" when the tablet says which Peloton it is (Strava said
+            // "a Peloton bike" for his Bike+). Off a Peloton the bike is unknown, so name the one thing known.
+            (machine?.let { "on a $it" } ?: if (pelotonTablet) "on a Peloton bike" else null)
+                ?.let { "Ridden $it." } ?: "Ridden with a SmartSpin2K.",
             "Total Output: ${t.kj} kJ",
             "NP ${t.np} W · IF ${"%.2f".format(Locale.US, t.intensityFactor)} · TSS ${Math.round(t.tss)} at FTP ${r.ftp} W" +
                 if (s.player.intensityPct != 100) " · intensity ${s.player.intensityPct}%" else "",
