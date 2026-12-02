@@ -7,6 +7,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.8-test (Dec 1, 2026)
+
+- Bluetooth: fixed 0.1.7 never finishing its connection to the SmartSpin2K (it went on before the tablet had answered its first request, and the tablet dropped what came next).
+
 ## 0.1.7-test (Dec 1, 2026)
 
 - Bluetooth: when the SmartSpin2K sends no data, Gregario first switches its data on again over the same connection before reconnecting (reconnecting could cut the SmartSpin2K's own link to the tablet).

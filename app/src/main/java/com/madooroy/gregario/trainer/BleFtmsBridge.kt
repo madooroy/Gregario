@@ -332,7 +332,9 @@ class BleFtmsBridge(
                     // (review: a link that connected at 9 s was dropped mid-setup).
                     giveUpAfter(g, SETUP_MS, fromScan)
                     // A bigger MTU lets a full bike-data record through in one piece; then the services.
-                    // Some links never report the MTU (it was already exchanged): go on without it after a moment.
+                    // Some links never report the MTU (it was already exchanged): go on without it after MTU_WAIT_MS. Not
+                    // sooner: on the Bike+ the answer takes ~1.6 s, and anything sent while it is pending is silently lost
+                    // (Dec 1 evening: discovery or the bike-data switch-on at 1.5 s never answered, every connection).
                     if (!g.requestMtu(MTU)) discover(g)
                     else main.postDelayed({ if (gen == generation && gatt === g && settingUp) discover(g, afterMtuWait = true) }, MTU_WAIT_MS)
                 } else {
@@ -491,7 +493,7 @@ class BleFtmsBridge(
         private const val NO_DATA_MS = 10_000L
         /** No-data periods answered by switching bike data on again before reconnecting. */
         private const val DEAF_REENABLES = 3
-        private const val MTU_WAIT_MS = 1_500L
+        private const val MTU_WAIT_MS = 5_000L
 
         /** The bridge talking to the SmartSpin2K now (main thread only): a new one waits for the old one to stop. */
         private var owner: BleFtmsBridge? = null

@@ -1,3 +1,7 @@
+**New in 0.1.8:**
+
+- Bluetooth: fixed 0.1.7 never finishing its connection to the SmartSpin2K (it went on before the tablet had answered its first request, and the tablet dropped what came next).
+
 **New in 0.1.7:**
 
 - Bluetooth: when the SmartSpin2K sends no data, Gregario first switches its data on again over the same connection before reconnecting (reconnecting could cut the SmartSpin2K's own link to the tablet).
