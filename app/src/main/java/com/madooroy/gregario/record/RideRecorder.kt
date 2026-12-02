@@ -80,6 +80,13 @@ class RideRecorder(workout: Workout, val ftp: Int) {
     /** The distinct workout steps that have samples in them, among those passing [inStep]. */
     fun stepsRidden(inStep: (Int) -> Boolean): Int = samples.map { it.step }.filter(inStep).distinct().size
 
+    /**
+     * Calories (kcal) for [joules] of work at the cranks: 1 kcal per kJ, the usual cycling figure (gross efficiency
+     * around 24% roughly cancels 4.184 kJ per kcal). Written into the ride file so intervals.icu and Strava show the
+     * same number whether or not the ride goes to Strava; weight doesn't enter, the work is measured.
+     */
+    private fun kcal(joules: Double): Long = Math.round(joules / 1000).coerceIn(0L, 0xFFFEL)
+
     data class Totals(val seconds: Double, val avgPower: Int, val maxPower: Int, val np: Int, val kj: Int,
         val tss: Double, val intensityFactor: Double, val avgCadence: Int?, val maxCadence: Int?, val avgHr: Int?, val maxHr: Int?,
         val distance: Double = 0.0, val avgSpeed: Double = 0.0, val maxSpeed: Double = 0.0)
@@ -244,7 +251,8 @@ class RideRecorder(workout: Workout, val ftp: Int) {
                 F(19, T.UINT16, t.avgPower.toLong()), F(20, T.UINT16, t.maxPower.toLong()),
                 F(23, T.ENUM, intensity), F(24, T.ENUM, if (i == laps.lastIndex) 7L else 0L),
                 F(25, T.ENUM, SPORT_CYCLING), F(39, T.ENUM, SUB_SPORT_INDOOR_CYCLING),
-                F(41, T.UINT32, Math.round(lap.sumOf { it.power * it.secs })), F(71, T.UINT16, step.toLong())))
+                F(41, T.UINT32, Math.round(lap.sumOf { it.power * it.secs })), F(71, T.UINT16, step.toLong()),
+                F(11, T.UINT16, kcal(lap.sumOf { it.power * it.secs }))))
         }
         w.message(21, listOf(F(253, T.UINT32, FitWriter.fitTime(end)), F(0, T.ENUM, 0), F(1, T.ENUM, 4)))   // timer stop all
 
@@ -259,7 +267,8 @@ class RideRecorder(workout: Workout, val ftp: Int) {
             F(20, T.UINT16, t.avgPower.toLong()), F(21, T.UINT16, t.maxPower.toLong()),
             F(25, T.UINT16, 0), F(26, T.UINT16, laps.size.toLong()), F(28, T.ENUM, 0),
             F(34, T.UINT16, t.np.toLong()), F(35, T.UINT16, Math.round(t.tss * 10)), F(36, T.UINT16, Math.round(t.intensityFactor * 1000)),
-            F(45, T.UINT16, ftp.toLong().takeIf { it > 0 }), F(48, T.UINT32, Math.round(samples.sumOf { it.power * it.secs }))))
+            F(45, T.UINT16, ftp.toLong().takeIf { it > 0 }), F(48, T.UINT32, Math.round(samples.sumOf { it.power * it.secs })),
+            F(11, T.UINT16, kcal(samples.sumOf { it.power * it.secs }))))
         val offset = TimeZone.getDefault().getOffset(end) / 1000
         w.message(34, listOf(F(253, T.UINT32, FitWriter.fitTime(end)), F(0, T.UINT32, Math.round(t.seconds * 1000)),
             F(1, T.UINT16, 1), F(2, T.ENUM, 0), F(3, T.ENUM, 26), F(4, T.ENUM, 1),

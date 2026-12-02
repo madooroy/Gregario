@@ -11,6 +11,7 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 - SmartSpin2K: a new setup connects over Bluetooth on a regular Android tablet (no address, no Wi-Fi needed), and over Wi-Fi on a Peloton tablet, where Bluetooth needs SmartSpin2K firmware that isn't released yet. A rider's own choice is kept.
 - Ride description on intervals.icu and Strava names just the bike: "Ridden on a Peloton Bike+." (or Peloton Bike), whether through Grupetto or a SmartSpin2K. Off a Peloton it still says "Ridden with a SmartSpin2K."
+- Calories: every ride file now carries calories (1 kcal per kJ of work), so intervals.icu shows them even for rides that don't go to Strava, and Strava shows the same number.
 
 ## 0.1.8-test (Dec 1, 2026)
 
