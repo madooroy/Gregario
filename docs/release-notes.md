@@ -1,3 +1,7 @@
+**New in 0.1.10:**
+
+- Panel size: text now grows with the rest of the panel. Above 100% it grew twice as fast, so at 150% labels ran into their values, buttons were cut off and the size buttons fell off the bottom of the screen. At 100% nothing changes; at larger sizes text is a little smaller than before and always fits.
+
 **New in 0.1.9:**
 
 - SmartSpin2K: a new setup connects over Bluetooth on a regular Android tablet (no address, no Wi-Fi needed), and over Wi-Fi on a Peloton tablet, where Bluetooth needs SmartSpin2K firmware that isn't released yet. A rider's own choice is kept.
