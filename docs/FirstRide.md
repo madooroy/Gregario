@@ -19,9 +19,11 @@ Pick the setup that matches your tablet, then do **Gregario** (all setups).
 1. **SmartSpin2K:** set it up with [its own guide](https://github.com/doudar/SmartSpin2k): fitted to the bike, on your
    Wi-Fi, and with a power source paired in its web page (a power meter, power pedals, or the bike's own Bluetooth
    power). Check it holds watts in its own app or web page first.
-2. Put the tablet on **the same Wi-Fi** as the SmartSpin2K (not a guest network: those keep devices apart).
+2. Turn on the tablet's **Bluetooth**.
 3. Install the Gregario APK (allow installs from your browser or file manager when Android asks).
-   That's all: Gregario sees it isn't on a Peloton, uses the SmartSpin2K, and finds it on the Wi-Fi by itself.
+   That's all: Gregario sees it isn't on a Peloton, uses the SmartSpin2K, and finds it over Bluetooth by itself.
+   To use Wi-Fi instead, put the tablet on the same Wi-Fi as the SmartSpin2K (not a guest network: those keep
+   devices apart) and tap **Connect over: Wi-Fi** on Gregario's screen.
    There is no Grupetto to install, and Gregario never asks for it.
 
 ### Gregario (all setups)

@@ -299,7 +299,8 @@ class MainActivity : ComponentActivity() {
                     }, fontWeight = FontWeight.Bold)
                     if (l != null) {
                         Spacer(Modifier.height(8.dp))
-                        Text("To update, install it with OpenPelo from a computer, as you installed Gregario." +
+                        Text("To update on the tablet: tap View release, download Gregario.apk and install it over this one (your settings stay). " +
+                            "The first time, Android asks you to allow installs from the browser. Or install it with OpenPelo from a computer." +
                             if (browser) "" else " The download is at github.com/madooroy/Gregario/releases.")
                     }
                 }

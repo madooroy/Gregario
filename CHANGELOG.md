@@ -5,7 +5,8 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
-(nothing yet)
+- Update help: the About box explains updating from the tablet itself (View release, download, install over the old one), not only with OpenPelo from a computer.
+- Docs: on a regular Android tablet the SmartSpin2K is found over Bluetooth by default (release page and First ride said Wi-Fi).
 
 ## 0.1.11-test (Dec 3, 2026)
 

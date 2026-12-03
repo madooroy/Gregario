@@ -66,6 +66,6 @@ open this page in the tablet's browser). Updating: install the new APK over the 
 **First ride:** see [First ride](https://github.com/madooroy/Gregario/blob/main/docs/FirstRide.md).
 - Peloton Bike+: Grupetto with DirCon and Bike+ ERG on.
 - Peloton Bike: Grupetto with DirCon on; Gregario shows the targets to follow with the knob (ERG with a SmartSpin2K).
-- Any other Android tablet: a SmartSpin2K on the same Wi-Fi.
+- Any other Android tablet: a SmartSpin2K, found over Bluetooth by itself (or over Wi-Fi if you prefer).
 
 Problems: [open an issue](https://github.com/madooroy/Gregario/issues).
