@@ -132,6 +132,16 @@ class WorkoutTest {
         assertTrue(Workout("x", listOf(Step.Ramp(60, 50.0, 260.0))).problem() != null)
     }
 
+    @Test fun `a ramp test may climb past 200 percent, other steps may not`() {
+        // TrainerRoad's ramp: 1-minute steps of 6% from 46% up to 202%, then a cooldown.
+        val ramp = (0..26).map { Step.Steady(60, 46.0 + 6 * it) }
+        Assert.assertNull(Workout("Ramp Test", listOf(Step.Steady(300, 50.0)) + ramp + Step.Steady(300, 40.0)).problem())
+        // The same 202% as a lone step is still refused, and a ramp step past 300% too.
+        assertTrue(Workout("x", listOf(Step.Steady(300, 50.0), Step.Steady(60, 202.0))).problem() != null)
+        val tooHigh = (0..9).map { Step.Steady(60, 220.0 + 10 * it) }
+        assertTrue(Workout("x", tooHigh).problem()!!.contains("300"))
+    }
+
     @Test fun `skip, intensity, extend warmup, finish`() {
         val p = WorkoutPlayer(zwo("Ramp1x & Drops"), 329)
         var now = 0L

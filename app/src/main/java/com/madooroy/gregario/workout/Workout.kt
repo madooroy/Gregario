@@ -53,17 +53,23 @@ data class Workout(val name: String, val steps: List<Step>, val description: Str
         return steps[i].pctAt(t - starts[i])
     }
 
-    /** Why this workout should not be ridden, or null if it is fine: every target must be 20–200% FTP. */
+    /**
+     * Why this workout should not be ridden, or null if it is fine: every target must be 20–200% FTP, except the steps
+     * of a ramp test, which may go to [MAX_RAMP_PCT]: the rider stops long before, and TrainerRoad's ramp ends at 202%
+     * (Marc, Dec 3: Gregario refused his ramp test).
+     */
     fun problem(): String? {
         if (steps.isEmpty()) return "No steps"
         if (steps.size > MAX_STEPS) return "More than $MAX_STEPS steps"
         // Times too (review D4): a step under 1 s or over 4 h, or a ride over 12 h, is a broken file.
         steps.firstOrNull { it.seconds < 1 || it.seconds > 4 * 3600 }?.let { return "A step of ${it.seconds} s is out of range" }
         if (steps.sumOf { it.seconds.toLong() } > 12 * 3600) return "Longer than 12 hours"
-        for (st in steps) {
+        val ramp = FtpTest.of(this)?.ramp
+        for ((i, st) in steps.withIndex()) {
+            val max = if (ramp != null && i in ramp) MAX_RAMP_PCT else MAX_PCT
             val pcts = when (st) { is Step.Steady -> listOfNotNull(st.pct, st.top); is Step.Ramp -> listOf(st.startPct, st.endPct); is Step.Free -> emptyList() }
-            pcts.firstOrNull { !it.isFinite() || it < MIN_PCT || it > MAX_PCT }
-                ?.let { return "A step at ${if (it.isFinite()) it.roundToInt() else "?"}% FTP is outside ${MIN_PCT.toInt()}–${MAX_PCT.toInt()}%" }
+            pcts.firstOrNull { !it.isFinite() || it < MIN_PCT || it > max }
+                ?.let { return "A step at ${if (it.isFinite()) it.roundToInt() else "?"}% FTP is outside ${MIN_PCT.toInt()}–${max.toInt()}%" }
         }
         return null
     }
@@ -139,6 +145,7 @@ data class Workout(val name: String, val steps: List<Step>, val description: Str
     companion object {
         const val MIN_PCT = 20.0
         const val MAX_PCT = 200.0
+        const val MAX_RAMP_PCT = 300.0
         const val MAX_STEPS = 1000
         const val MAX_REPS = 100
 
