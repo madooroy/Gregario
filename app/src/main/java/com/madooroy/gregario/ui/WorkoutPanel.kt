@@ -75,7 +75,9 @@ fun GregarioPanel(gregario: Gregario, onDrag: (Float, Float) -> Unit, onDragEnd:
     // See-through panel: a faint dark edge keeps text readable over Peloton's screen.
     val textStyle = if (opacity < 100) androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(
         Color.Black.copy(alpha = if (opacity <= 70) .8f else .5f), Offset(0f, 1f), 3f)) else androidx.compose.ui.text.TextStyle.Default
-    CompositionLocalProvider(LocalDensity provides Density(scale / 100f, scale / 100f),
+    // Font scale stays 1: text in sp is already multiplied by the density, so scaling both grew text by the size
+    // squared (2.25x at 150% against 1.5x for everything else) and it ran out of its boxes (Marc, Dec 3 ride).
+    CompositionLocalProvider(LocalDensity provides Density(scale / 100f, 1f),
         androidx.compose.material.LocalTextStyle provides textStyle) {
         val riding = state.workout != null && state.snap != null && state.snap!!.state != WorkoutPlayer.State.Finished
         // In the 3-2-1 before a step change the whole border flashes in the next step's zone colour.
