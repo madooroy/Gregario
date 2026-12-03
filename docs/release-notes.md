@@ -1,3 +1,8 @@
+**New in 0.1.11:**
+
+- Ramp tests: steps may go past 200% FTP (up to 300%), so TrainerRoad's ramp, which ends at 202%, rides as it is. Other workouts keep the 200% limit.
+- Ride chart: steps above 130% FTP show their real height in the zoomed chart (a ramp test's last steps all looked flat at the top).
+
 **New in 0.1.10:**
 
 - Panel size: text now grows with the rest of the panel. Above 100% it grew twice as fast, so at 150% labels ran into their values, buttons were cut off and the size buttons fell off the bottom of the screen. At 100% nothing changes; at larger sizes text is a little smaller than before and always fits.

@@ -5,6 +5,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
+(nothing yet)
+
+## 0.1.11-test (Dec 3, 2026)
+
 - Ramp tests: steps may go past 200% FTP (up to 300%), so TrainerRoad's ramp, which ends at 202%, rides as it is. Other workouts keep the 200% limit.
 - Ride chart: steps above 130% FTP show their real height in the zoomed chart (a ramp test's last steps all looked flat at the top).
 
