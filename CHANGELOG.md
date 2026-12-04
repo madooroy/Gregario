@@ -7,6 +7,11 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.13-test (Dec 4, 2026)
+
+- Ride chart: the zoomed chart's scale is set once per workout from its hardest step, so blocks no longer shrink each minute as a ramp test climbs.
+- Ramp tests: only a ramp that starts easy (120% FTP or less) may go past 200%; a hard ladder keeps the 200% limit.
+
 ## 0.1.12-test (Dec 4, 2026)
 
 - Update from the tablet in two taps: About's Download and install button downloads the new Gregario and opens Android's installer (no computer, no browser). The first time, Android asks you to allow Gregario to install apps. Not during a ride.

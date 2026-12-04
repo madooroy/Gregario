@@ -1,3 +1,8 @@
+**New in 0.1.13:**
+
+- The ride chart keeps a steady scale: blocks no longer shrink each minute as a ramp test climbs.
+- Only a real ramp test (one that starts easy) may go past 200% FTP.
+
 **New in 0.1.12:**
 
 - Update from the tablet in two taps: About's Download and install button downloads the new Gregario and opens Android's installer (no computer, no browser).
