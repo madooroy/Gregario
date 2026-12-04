@@ -9,7 +9,7 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## 0.1.12-test (Dec 4, 2026)
 
-- Update from the tablet in two taps: About's Update button downloads the new Gregario and opens Android's installer (no computer, no browser). The first time, Android asks you to allow Gregario to install apps. Not during a ride.
+- Update from the tablet in two taps: About's Download and install button downloads the new Gregario and opens Android's installer (no computer, no browser). The first time, Android asks you to allow Gregario to install apps. Not during a ride.
 - About shows what's new in the update: the first lines of the release's list.
 - Docs: on a regular Android tablet the SmartSpin2K is found over Bluetooth by default (release page and First ride said Wi-Fi).
 

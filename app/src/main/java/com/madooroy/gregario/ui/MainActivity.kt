@@ -307,7 +307,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(8.dp))
                         val direct = l.apkUrl != null && com.madooroy.gregario.update.UpdateInstaller.supported
                         Text(if (direct)
-                            "Tap Update: Gregario downloads it and Android asks you to install it over this one (your settings stay). " +
+                            "Tap Download and install: Gregario downloads it and Android asks you to install it over this one (your settings stay). " +
                                 "The first time, Android asks you to allow Gregario to install apps: turn on Allow from this source, then go back."
                         else "To update on the tablet: tap View release, download Gregario.apk and install it over this one (your settings stay). " +
                             "The first time, Android asks you to allow installs from the browser. Or install it with OpenPelo from a computer." +
@@ -325,7 +325,7 @@ class MainActivity : ComponentActivity() {
                 Row {
                     val l = latest
                     if (l?.apkUrl != null && com.madooroy.gregario.update.UpdateInstaller.supported)
-                        TextButton({ gregario.installUpdate() }, enabled = step !is Gregario.UpdateStep.Downloading) { Text("Update") }
+                        TextButton({ gregario.installUpdate() }, enabled = step !is Gregario.UpdateStep.Downloading) { Text("Download and install") }
                     TextButton({ gregario.checkForUpdate(force = true) }) { Text("Check now") }
                     if (browser) TextButton({ openPage(latest?.url ?: com.madooroy.gregario.update.UpdateCheck.RELEASES) }) { Text("View release") }
                 }

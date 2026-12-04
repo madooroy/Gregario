@@ -10,8 +10,8 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * About's Update button: downloads the release's Gregario.apk and hands it to Android's installer, so updating is
- * two taps on the tablet (Update, then Install), with no computer and no browser (a Peloton has none).
+ * About's Download and install button: downloads the release's Gregario.apk and hands it to Android's installer, so updating is
+ * two taps on the tablet (Download and install, then Install), with no computer and no browser (a Peloton has none).
  *
  * Android itself refuses an APK not signed like this Gregario, and asks the rider, the first time, to allow
  * Gregario to install apps. Gregario also checks the size and the SHA-256 GitHub lists for the file.

@@ -1,6 +1,6 @@
 **New in 0.1.12:**
 
-- Update from the tablet in two taps: About's Update button downloads the new Gregario and opens Android's installer (no computer, no browser).
+- Update from the tablet in two taps: About's Download and install button downloads the new Gregario and opens Android's installer (no computer, no browser).
 - About shows what's new in the update before you install it.
 - On a regular Android tablet, Gregario finds the SmartSpin2K over Bluetooth by itself (the setup notes said Wi-Fi).
 
