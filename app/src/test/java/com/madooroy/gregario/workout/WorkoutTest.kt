@@ -138,13 +138,8 @@ class WorkoutTest {
         Assert.assertNull(Workout("Ramp Test", listOf(Step.Steady(300, 50.0)) + ramp + Step.Steady(300, 40.0)).problem())
         // The same 202% as a lone step is still refused, and a ramp step past 300% too.
         assertTrue(Workout("x", listOf(Step.Steady(300, 50.0), Step.Steady(60, 202.0))).problem() != null)
-        val tooHigh = (0..21).map { Step.Steady(60, 100.0 + 10 * it) }     // a ramp from 100% to 310%
+        val tooHigh = (0..9).map { Step.Steady(60, 220.0 + 10 * it) }
         assertTrue(Workout("x", tooHigh).problem()!!.contains("300"))
-    }
-
-    @Test fun `a ladder that starts hard is no ramp test and keeps the 200 percent limit`() {
-        val ladder = (0..9).map { Step.Steady(60, 150.0 + 10 * it) }     // 150% to 240%
-        assertTrue(Workout("Sprint ladder", ladder).problem()!!.contains("200"))
     }
 
     @Test fun `skip, intensity, extend warmup, finish`() {

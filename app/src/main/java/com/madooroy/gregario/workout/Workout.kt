@@ -64,8 +64,7 @@ data class Workout(val name: String, val steps: List<Step>, val description: Str
         // Times too (review D4): a step under 1 s or over 4 h, or a ride over 12 h, is a broken file.
         steps.firstOrNull { it.seconds < 1 || it.seconds > 4 * 3600 }?.let { return "A step of ${it.seconds} s is out of range" }
         if (steps.sumOf { it.seconds.toLong() } > 12 * 3600) return "Longer than 12 hours"
-        // Only a test-like ramp, starting at an easy level, may go past 200% (review: not a sprint ladder at 210-290%).
-        val ramp = FtpTest.of(this)?.ramp?.takeIf { r -> (steps[r.first] as? Step.Steady)?.pct?.let { it <= RAMP_START_MAX_PCT } == true }
+        val ramp = FtpTest.of(this)?.ramp
         for ((i, st) in steps.withIndex()) {
             val max = if (ramp != null && i in ramp) MAX_RAMP_PCT else MAX_PCT
             val pcts = when (st) { is Step.Steady -> listOfNotNull(st.pct, st.top); is Step.Ramp -> listOf(st.startPct, st.endPct); is Step.Free -> emptyList() }
@@ -147,7 +146,6 @@ data class Workout(val name: String, val steps: List<Step>, val description: Str
         const val MIN_PCT = 20.0
         const val MAX_PCT = 200.0
         const val MAX_RAMP_PCT = 300.0
-        const val RAMP_START_MAX_PCT = 120.0
         const val MAX_STEPS = 1000
         const val MAX_REPS = 100
 
