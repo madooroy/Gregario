@@ -17,8 +17,8 @@ android {
         applicationId "com.madooroy.gregario"
         minSdk 21
         targetSdk 34
-        versionCode 12
-        versionName "0.1.11"
+        versionCode 13
+        versionName "0.1.12"
         vectorDrawables.useSupportLibrary true
     }
 
@@ -74,4 +74,6 @@ dependencies {
     implementation 'com.google.zxing:core:3.5.3'   // QR code for "Send to the bike"
 
     testImplementation 'junit:junit:4.13.2'
+    // The real org.json for unit tests (Android's own is a stub there): UpdateCheck.parse reads GitHub's JSON.
+    testImplementation 'org.json:json:20240303'
 }

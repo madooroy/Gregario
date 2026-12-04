@@ -5,7 +5,12 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
-- Update help: the About box explains updating from the tablet itself (View release, download, install over the old one), not only with OpenPelo from a computer.
+(nothing yet)
+
+## 0.1.12-test (Dec 4, 2026)
+
+- Update from the tablet in two taps: About's Update button downloads the new Gregario and opens Android's installer (no computer, no browser). The first time, Android asks you to allow Gregario to install apps. Not during a ride.
+- About shows what's new in the update: the first lines of the release's list.
 - Docs: on a regular Android tablet the SmartSpin2K is found over Bluetooth by default (release page and First ride said Wi-Fi).
 
 ## 0.1.11-test (Dec 3, 2026)

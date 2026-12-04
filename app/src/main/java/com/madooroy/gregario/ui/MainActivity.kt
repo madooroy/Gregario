@@ -281,6 +281,7 @@ class MainActivity : ComponentActivity() {
     private fun AboutDialog(gregario: Gregario, onClose: () -> Unit) {
         val latest by gregario.update.collectAsState()
         val checked by gregario.updateChecked.collectAsState()
+        val step by gregario.updateStep.collectAsState()
         LaunchedEffect(Unit) { gregario.checkForUpdate(force = true) }
         val browser = remember { canOpenPages() }
         AlertDialog(
@@ -297,17 +298,34 @@ class MainActivity : ComponentActivity() {
                         checked == false -> "Couldn't check for updates: is the tablet online?"
                         else -> "Checking for updates…"
                     }, fontWeight = FontWeight.Bold)
+                    if (l != null && l.notes.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("What's new:", fontSize = 14.sp)
+                        for (n in l.notes) Text("• $n", fontSize = 14.sp)
+                    }
                     if (l != null) {
                         Spacer(Modifier.height(8.dp))
-                        Text("To update on the tablet: tap View release, download Gregario.apk and install it over this one (your settings stay). " +
+                        val direct = l.apkUrl != null && com.madooroy.gregario.update.UpdateInstaller.supported
+                        Text(if (direct)
+                            "Tap Update: Gregario downloads it and Android asks you to install it over this one (your settings stay). " +
+                                "The first time, Android asks you to allow Gregario to install apps: turn on Allow from this source, then go back."
+                        else "To update on the tablet: tap View release, download Gregario.apk and install it over this one (your settings stay). " +
                             "The first time, Android asks you to allow installs from the browser. Or install it with OpenPelo from a computer." +
                             if (browser) "" else " The download is at github.com/madooroy/Gregario/releases.")
+                        when (val s = step) {
+                            is Gregario.UpdateStep.Downloading -> Text("Downloading… ${s.pct}%", fontWeight = FontWeight.Bold)
+                            is Gregario.UpdateStep.Failed -> Text(s.why, fontWeight = FontWeight.Bold)
+                            else -> {}
+                        }
                     }
                 }
             },
             confirmButton = { TextButton(onClose) { Text("Close") } },
             dismissButton = {
                 Row {
+                    val l = latest
+                    if (l?.apkUrl != null && com.madooroy.gregario.update.UpdateInstaller.supported)
+                        TextButton({ gregario.installUpdate() }, enabled = step !is Gregario.UpdateStep.Downloading) { Text("Update") }
                     TextButton({ gregario.checkForUpdate(force = true) }) { Text("Check now") }
                     if (browser) TextButton({ openPage(latest?.url ?: com.madooroy.gregario.update.UpdateCheck.RELEASES) }) { Text("View release") }
                 }

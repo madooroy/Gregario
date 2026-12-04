@@ -1,3 +1,9 @@
+**New in 0.1.12:**
+
+- Update from the tablet in two taps: About's Update button downloads the new Gregario and opens Android's installer (no computer, no browser).
+- About shows what's new in the update before you install it.
+- On a regular Android tablet, Gregario finds the SmartSpin2K over Bluetooth by itself (the setup notes said Wi-Fi).
+
 **New in 0.1.11:**
 
 - Ramp tests: steps may go past 200% FTP (up to 300%), so TrainerRoad's ramp, which ends at 202%, rides as it is. Other workouts keep the 200% limit.

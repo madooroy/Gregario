@@ -11,7 +11,14 @@ object UpdateCheck {
     const val RELEASES = "https://github.com/madooroy/Gregario/releases"
     private const val API = "https://api.github.com/repos/madooroy/Gregario/releases?per_page=10"
 
-    data class Release(val version: String, val url: String, val test: Boolean)
+    /**
+     * A release: [apkUrl], [apkSize] and [sha256] are its Gregario.apk (null/0 when it has none), [notes] the first
+     * lines of its "New in" list, shown in About so the rider sees what the update brings.
+     */
+    data class Release(
+        val version: String, val url: String, val test: Boolean,
+        val apkUrl: String? = null, val apkSize: Long = 0, val sha256: String? = null, val notes: List<String> = emptyList(),
+    )
 
     /** True when [tag] (v0.1.2, 0.1.2-test…) is a later version than [current] (0.1.0). */
     fun newer(current: String, tag: String): Boolean {
@@ -32,9 +39,41 @@ object UpdateCheck {
     fun parse(json: String): Release? = runCatching {
         val list = org.json.JSONArray(json)
         (0 until list.length()).map { list.getJSONObject(it) }.firstOrNull { !it.optBoolean("draft") }?.let {
-            Release(it.getString("tag_name").removePrefix("v").substringBefore('-'), it.optString("html_url", RELEASES), it.optBoolean("prerelease"))
+            val assets = it.optJSONArray("assets")
+            val apk = assets?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i) } }
+                ?.firstOrNull { a -> a.optString("name") == "Gregario.apk" }
+            Release(
+                it.getString("tag_name").removePrefix("v").substringBefore('-'), it.optString("html_url", RELEASES), it.optBoolean("prerelease"),
+                apkUrl = apk?.optString("browser_download_url")?.takeIf { u -> u.startsWith("https://github.com/madooroy/Gregario/releases/download/") },
+                apkSize = apk?.optLong("size") ?: 0,
+                sha256 = apk?.optString("digest")?.takeIf { d -> d.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(),
+                notes = notes(it.optString("body")),
+            )
         }
     }.getOrNull()
+
+    /**
+     * The first bullets of a release text's "**New in x:**" list (at most [max]), each cut to its first sentence and
+     * stripped of markdown. Empty when the text has no such list.
+     */
+    fun notes(body: String, max: Int = 5): List<String> {
+        val lines = body.lines().map { it.trim() }
+        val start = lines.indexOfFirst { it.startsWith("**New in") }
+        if (start < 0) return emptyList()
+        val out = mutableListOf<String>()
+        for (l in lines.drop(start + 1)) {
+            if (l.startsWith("- ")) out += l.removePrefix("- ").replace("**", "").replace("`", "").let(::firstSentence)
+            else if (out.isNotEmpty() || l.isNotEmpty()) break     // the list ended (blank lines before it are skipped)
+            if (out.size == max) break
+        }
+        return out
+    }
+
+    private fun firstSentence(s: String): String {
+        val end = Regex("""\.(\s|$)""").find(s)?.range?.first
+        val t = if (end != null) s.substring(0, end + 1) else s
+        return if (t.length <= 140) t else t.take(139).trimEnd() + "…"
+    }
 
     /** Blocking: call off the main thread. Null when offline or GitHub doesn't answer. */
     fun fetch(): Release? = runCatching {

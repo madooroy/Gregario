@@ -290,6 +290,37 @@ class Gregario private constructor(private val app: android.app.Application) {
         }
     }
 
+    /** About's Update button: idle, downloading (percent), or why it failed. */
+    sealed interface UpdateStep {
+        data object Idle : UpdateStep
+        data class Downloading(val pct: Int) : UpdateStep
+        data class Failed(val why: String) : UpdateStep
+    }
+    val updateStep = kotlinx.coroutines.flow.MutableStateFlow<UpdateStep>(UpdateStep.Idle)
+
+    /**
+     * Download the newer Gregario and open Android's installer for it. Not during a ride: installing closes
+     * Gregario, which would end the ride unsaved.
+     */
+    fun installUpdate() {
+        val r = update.value ?: return
+        if (updateStep.value is UpdateStep.Downloading) return
+        if (rideInProgress()) { updateStep.value = UpdateStep.Failed("Finish and save the ride first: installing closes Gregario"); return }
+        updateStep.value = UpdateStep.Downloading(0)
+        scope.launch {
+            val apk = runCatching {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    com.madooroy.gregario.update.UpdateInstaller.download(app, r) { pct -> updateStep.value = UpdateStep.Downloading(pct) }
+                }
+            }
+            apk.onSuccess { f ->
+                updateStep.value = UpdateStep.Idle
+                runCatching { app.startActivity(com.madooroy.gregario.update.UpdateInstaller.installIntent(app, f)) }
+                    .onFailure { updateStep.value = UpdateStep.Failed("Android's installer didn't open") }
+            }.onFailure { e -> updateStep.value = UpdateStep.Failed((e.message ?: "Download failed") + ": is the tablet online?") }
+        }
+    }
+
     /** Something ridden and not yet saved: closing the panel now ends the ride (Gregario's screen asks first). */
     fun rideInProgress(): Boolean = session?.let { it.recorder.size > 0 && !state.value.rideSaved } == true
 
