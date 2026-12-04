@@ -46,14 +46,14 @@ class UpdateCheckTest {
             "body": ${org.json.JSONObject.quote(body)},
             "assets": [
               {"name": "Gregario-v0.1.12-test.apk", "browser_download_url": "https://github.com/madooroy/Gregario/releases/download/v0.1.12-test/Gregario-v0.1.12-test.apk", "size": 1, "digest": "sha256:00"},
-              {"name": "Gregario.apk", "browser_download_url": "https://github.com/madooroy/Gregario/releases/download/v0.1.12-test/Gregario.apk", "size": 1185000, "digest": "sha256:64CE33"}
+              {"name": "Gregario.apk", "browser_download_url": "https://github.com/madooroy/Gregario/releases/download/v0.1.12-test/Gregario.apk", "size": 1185000, "digest": "sha256:64CE3300287B809363EFC0F301AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
             ]}]"""
         val r = UpdateCheck.parse(json)!!
         assertEquals("0.1.12", r.version)
         assertTrue(r.test)
         assertEquals("https://github.com/madooroy/Gregario/releases/download/v0.1.12-test/Gregario.apk", r.apkUrl)
         assertEquals(1185000L, r.apkSize)
-        assertEquals("64ce33", r.sha256)
+        assertEquals("64ce3300287b809363efc0f301aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", r.sha256)
         assertEquals(2, r.notes.size)
     }
 
@@ -61,5 +61,10 @@ class UpdateCheckTest {
         val json = """[{"tag_name": "v9.0", "assets": [{"name": "Gregario.apk", "browser_download_url": "https://example.com/Gregario.apk", "size": 5}]}]"""
         val r = UpdateCheck.parse(json)!!
         assertNull(r.apkUrl)
+    }
+
+    @Test fun `an apk without a checksum is not offered`() {
+        val json = """[{"tag_name": "v9.0", "assets": [{"name": "Gregario.apk", "browser_download_url": "https://github.com/madooroy/Gregario/releases/download/v9.0/Gregario.apk", "size": 5}]}]"""
+        assertNull(UpdateCheck.parse(json)!!.apkUrl)
     }
 }

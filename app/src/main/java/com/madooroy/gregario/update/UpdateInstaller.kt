@@ -26,6 +26,7 @@ object UpdateInstaller {
     /** Blocking: call off the main thread. Returns the checked APK, or throws with a reason to show the rider. */
     fun download(context: Context, r: UpdateCheck.Release, progress: (Int) -> Unit): File {
         val url = r.apkUrl ?: error("This release has no Gregario.apk")
+        val expected = r.sha256 ?: error("This release has no checksum to check the download against")
         val dir = dir(context).apply { deleteRecursively(); mkdirs() }
         val file = File(dir, "Gregario-${r.version}.apk")
         val c = URL(url).openConnection() as HttpURLConnection      // GitHub answers with a redirect to its file host
@@ -45,9 +46,9 @@ object UpdateInstaller {
                     }
                 }
             }
-            if (r.apkSize > 0 && done != r.apkSize) error("The download was incomplete")
+            if (done != r.apkSize) error("The download was incomplete")
             val hex = sha.digest().joinToString("") { "%02x".format(it) }
-            if (r.sha256 != null && hex != r.sha256) error("The download didn't match GitHub's checksum")
+            if (hex != expected) error("The download didn't match GitHub's checksum")
             return file
         } catch (e: Exception) {
             file.delete(); throw e

@@ -40,13 +40,18 @@ object UpdateCheck {
         val list = org.json.JSONArray(json)
         (0 until list.length()).map { list.getJSONObject(it) }.firstOrNull { !it.optBoolean("draft") }?.let {
             val assets = it.optJSONArray("assets")
+            // Offered only when it can be checked: GitHub's SHA-256 and size (review: no checksum, no check).
             val apk = assets?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i) } }
                 ?.firstOrNull { a -> a.optString("name") == "Gregario.apk" }
+            val sha = apk?.optString("digest")?.takeIf { d -> d.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
+                ?.takeIf { h -> h.length == 64 && h.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+            val size = apk?.optLong("size") ?: 0
+            val url = apk?.optString("browser_download_url")?.takeIf { u -> u.startsWith("https://github.com/madooroy/Gregario/releases/download/") }
             Release(
                 it.getString("tag_name").removePrefix("v").substringBefore('-'), it.optString("html_url", RELEASES), it.optBoolean("prerelease"),
-                apkUrl = apk?.optString("browser_download_url")?.takeIf { u -> u.startsWith("https://github.com/madooroy/Gregario/releases/download/") },
-                apkSize = apk?.optLong("size") ?: 0,
-                sha256 = apk?.optString("digest")?.takeIf { d -> d.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(),
+                apkUrl = url.takeIf { sha != null && size > 0 },
+                apkSize = size,
+                sha256 = sha,
                 notes = notes(it.optString("body")),
             )
         }

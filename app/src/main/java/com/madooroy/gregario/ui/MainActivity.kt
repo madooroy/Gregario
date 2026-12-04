@@ -282,7 +282,11 @@ class MainActivity : ComponentActivity() {
         val latest by gregario.update.collectAsState()
         val checked by gregario.updateChecked.collectAsState()
         val step by gregario.updateStep.collectAsState()
-        LaunchedEffect(Unit) { gregario.checkForUpdate(force = true) }
+        LaunchedEffect(Unit) {
+            gregario.checkForUpdate(force = true)
+            // An old failure ("finish the ride first") isn't news when About opens again (review).
+            if (gregario.updateStep.value is Gregario.UpdateStep.Failed) gregario.updateStep.value = Gregario.UpdateStep.Idle
+        }
         val browser = remember { canOpenPages() }
         AlertDialog(
             onDismissRequest = onClose,
@@ -309,9 +313,9 @@ class MainActivity : ComponentActivity() {
                         Text(if (direct)
                             "Tap Download and install: Gregario downloads it and Android asks you to install it over this one (your settings stay). " +
                                 "The first time, Android asks you to allow Gregario to install apps: turn on Allow from this source, then go back."
-                        else "To update on the tablet: tap View release, download Gregario.apk and install it over this one (your settings stay). " +
-                            "The first time, Android asks you to allow installs from the browser. Or install it with OpenPelo from a computer." +
-                            if (browser) "" else " The download is at github.com/madooroy/Gregario/releases.")
+                        else if (browser) "To update on the tablet: tap View release, download Gregario.apk and install it over this one (your settings stay). " +
+                            "The first time, Android asks you to allow installs from the browser. Or install it with OpenPelo from a computer."
+                        else "Install it with OpenPelo from a computer: the download is at github.com/madooroy/Gregario/releases.")
                         when (val s = step) {
                             is Gregario.UpdateStep.Downloading -> Text("Downloading… ${s.pct}%", fontWeight = FontWeight.Bold)
                             is Gregario.UpdateStep.Failed -> Text(s.why, fontWeight = FontWeight.Bold)

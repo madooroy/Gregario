@@ -314,10 +314,15 @@ class Gregario private constructor(private val app: android.app.Application) {
                 }
             }
             apk.onSuccess { f ->
+                // A ride may have started while it downloaded: installing now would close Gregario mid-ride (review).
+                if (rideInProgress()) { updateStep.value = UpdateStep.Failed("Downloaded: finish and save the ride, then tap Download and install again"); return@onSuccess }
                 updateStep.value = UpdateStep.Idle
                 runCatching { app.startActivity(com.madooroy.gregario.update.UpdateInstaller.installIntent(app, f)) }
                     .onFailure { updateStep.value = UpdateStep.Failed("Android's installer didn't open") }
-            }.onFailure { e -> updateStep.value = UpdateStep.Failed((e.message ?: "Download failed") + ": is the tablet online?") }
+            }.onFailure { e ->
+                // Gregario's own checks (IllegalStateException) say what went wrong; anything else is the network.
+                updateStep.value = UpdateStep.Failed(if (e is IllegalStateException) e.message ?: "Download failed" else "Download failed: is the tablet online?")
+            }
         }
     }
 

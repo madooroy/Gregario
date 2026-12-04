@@ -985,13 +985,15 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTrace(
 @Composable
 private fun Zoom(w: Workout, t: Double, ftp: Int, modifier: Modifier,
                  trace: List<com.madooroy.gregario.session.TracePoint> = emptyList(), traceSize: Int = 0) {
+    // Up to 130% FTP, or higher when a step goes past it, so steps above 130% still show their height (a ramp
+    // test's last steps all looked the same, flat at the top: Marc, Dec 3). Worked out once per workout over all its
+    // steps, so the scale stays still as the ride goes on (review: blocks shrank each minute of a ramp).
+    val maxPct = remember(w) {
+        maxOf(130.0, w.steps.maxOfOrNull { st -> listOf(st.pctAt(0.0), st.pctAt(st.seconds - 1.0), (st as? Step.Steady)?.top ?: 0.0)
+            .filter { it.isFinite() }.maxOrNull() ?: 0.0 }?.times(1.05) ?: 0.0)
+    }
     Canvas(modifier.clipToBounds()) {
         val a = (t - 75).toFloat(); val span = 180f
-        // Up to 130% FTP, or higher when a step in view goes past it, so steps above 130% still show their height
-        // (a ramp test's last steps all looked the same, flat at the top: Marc, Dec 3).
-        val maxPct = maxOf(130.0, w.steps.withIndex().filter { (i, st) -> w.starts[i] + st.seconds > a && w.starts[i] < a + span }
-            .maxOfOrNull { (_, st) -> listOf(st.pctAt(0.0), st.pctAt(st.seconds - 1.0), (st as? Step.Steady)?.top ?: 0.0)
-                .filter { it.isFinite() }.maxOrNull() ?: 0.0 }?.times(1.05) ?: 0.0)
         w.steps.forEachIndexed { i, st ->
             drawStep(st, w.starts[i].toFloat(), a, span, maxPct, size, alpha = if (w.starts[i] <= t) .9f else .5f)
         }
