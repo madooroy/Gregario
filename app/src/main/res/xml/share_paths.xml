@@ -2,6 +2,6 @@
 <!-- Only the ride being shared (Gregario.shareRide writes it to cache/share, emptied each time). -->
 <paths>
     <cache-path name="share" path="share/" />
-    <!-- About's Update button: the downloaded Gregario.apk, lent to Android's installer (UpdateInstaller). -->
+    <!-- About's Download and install button: the downloaded Gregario.apk, lent to Android's installer (UpdateInstaller). -->
     <cache-path name="update" path="update/" />
 </paths>

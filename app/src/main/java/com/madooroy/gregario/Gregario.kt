@@ -290,7 +290,7 @@ class Gregario private constructor(private val app: android.app.Application) {
         }
     }
 
-    /** About's Update button: idle, downloading (percent), or why it failed. */
+    /** About's Download and install button: idle, downloading (percent), or why it failed. */
     sealed interface UpdateStep {
         data object Idle : UpdateStep
         data class Downloading(val pct: Int) : UpdateStep

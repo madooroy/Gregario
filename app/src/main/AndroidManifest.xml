@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Start on boot" (main screen): open the panel when the tablet starts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- About's Update button: hands a downloaded Gregario.apk to Android's installer (the rider still taps Install). -->
+    <!-- About's Download and install button: hands a downloaded Gregario.apk to Android's installer (the rider still taps Install). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- A SmartSpin2K over Bluetooth (no Wi-Fi needed). Android 12+: "Nearby devices", never used for location.
          Android 6-11 (Peloton tablets): location, which Android requires for any Bluetooth search. -->
