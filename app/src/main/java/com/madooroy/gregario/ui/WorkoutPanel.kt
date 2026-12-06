@@ -1,6 +1,7 @@
 package com.madooroy.gregario.ui
 
 import androidx.compose.foundation.Canvas
+import com.madooroy.gregario.icu.HeartZones
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -456,6 +457,54 @@ private fun LivePill(dot: Color, text: String, modifier: Modifier) {
     }
 }
 
+/** Heart rate zone colours, zone 1 first (intervals.icu allows up to 7 zones). */
+private val HrZoneColors = listOf(Color(0xFF4DB6AC), Color(0xFF66BB6A), Color(0xFFFFCA28), Color(0xFFFFA726),
+    Color(0xFFEF5350), Color(0xFFAB47BC), Color(0xFF8D6E63))
+private fun hrZoneColor(zone: Int) = HrZoneColors[(zone - 1).coerceIn(0, HrZoneColors.lastIndex)]
+
+/** Heart rate with its zone ("130 bpm · Z2"), filled and outlined in the zone's colour; "Z2" stays for colour-blind riders. */
+@Composable
+private fun HrZonePill(bpm: Int, zone: Int, modifier: Modifier) {
+    val c = hrZoneColor(zone)
+    Row(modifier.height(30.dp).background(c.copy(alpha = 0.22f), RoundedCornerShape(15.dp)).border(1.5.dp, c, RoundedCornerShape(15.dp)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Box(Modifier.size(6.dp).background(c, CircleShape)); Spacer(Modifier.width(4.dp))
+        Text("$bpm bpm · Z$zone", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Fg, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * The rider's heart rate zones as a bar (current zone solid, the others faded), a white marker at [bpm], and a
+ * percentage on the right ([label]: "70% max", "61% HRR" or "78% LTHR"). Tapping it changes the percentage.
+ */
+@Composable
+private fun HeartZoneBar(z: HeartZones, bpm: Int, label: String?, onTap: () -> Unit) {
+    val zone = z.zone(bpm)
+    Row(Modifier.fillMaxWidth().height(26.dp).clickable(onClick = onTap).padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Canvas(Modifier.weight(1f).height(18.dp)) {
+            val lo = z.barLow.toFloat(); val hi = z.barHigh.toFloat(); val span = (hi - lo).coerceAtLeast(1f)
+            fun x(v: Float) = ((v - lo) / span).coerceIn(0f, 1f) * size.width
+            val barH = 8.dp.toPx(); val top = (size.height - barH) / 2; val gap = 1.5.dp.toPx()
+            var from = lo
+            z.tops.forEachIndexed { i, t ->
+                val x0 = x(from) + if (i > 0) gap / 2 else 0f
+                val x1 = x(t.toFloat()) - if (i < z.tops.lastIndex) gap / 2 else 0f
+                if (x1 > x0) drawRoundRect(hrZoneColor(i + 1).copy(alpha = if (i + 1 == zone) 1f else 0.35f),
+                    topLeft = androidx.compose.ui.geometry.Offset(x0, top), size = androidx.compose.ui.geometry.Size(x1 - x0, barH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2))
+                from = t.toFloat()
+            }
+            val mx = x(bpm.toFloat()); val mw = 3.dp.toPx()
+            drawRoundRect(Color(0xFF0A0F16), topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2 - 1.5f, 0f),
+                size = androidx.compose.ui.geometry.Size(mw + 3f, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(mw))
+            drawRoundRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2, 1f),
+                size = androidx.compose.ui.geometry.Size(mw, size.height - 2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(mw))
+        }
+        if (label != null) Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Fg, maxLines = 1, softWrap = false)
+    }
+}
+
 /** One of the six numbers: label, big value, small line under it. */
 @Composable
 private fun Cell(label: String, value: String, under: String, modifier: Modifier, color: Color = Fg,
@@ -584,10 +633,23 @@ private fun RideTop(gregario: Gregario, s: PanelState) {
             }
         }
     }
+    val zones = s.heartZones
+    val bpm = s.liveHeartRate
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        LivePill(TraceHr, s.liveHeartRate?.let { "$it bpm" } ?: "no HR", Modifier.weight(1f))
+        // With intervals.icu zones: pulse and zone, in the zone's colour, wider so "130 bpm · Z2" fits (Marc, Dec 5).
+        if (zones != null && bpm != null) HrZonePill(bpm, zones.zone(bpm), Modifier.weight(1.5f))
+        else LivePill(TraceHr, bpm?.let { "$it bpm" } ?: "no HR", Modifier.weight(1f))
         LivePill(TraceCad, "${s.liveCadence ?: "–"} rpm", Modifier.weight(1f))
         LivePill(Dim, "Res ${s.liveResistance ?: "–"}", Modifier.weight(1f))
+    }
+    if (zones != null && bpm != null) {
+        val saved by gregario.settings.hrPercent.collectAsState()
+        val modes = zones.modes
+        val mode = modes.firstOrNull { it.name == saved } ?: modes.firstOrNull()
+        HeartZoneBar(zones, bpm, mode?.let { zones.label(bpm, it) }, onTap = {
+            // Tap: the next percentage these settings allow (max → HRR → LTHR → max).
+            if (modes.size > 1 && mode != null) gregario.settings.setHrPercent(modes[(modes.indexOf(mode) + 1) % modes.size].name)
+        })
     }
     // A step's note shows for its first 10 s and then for the first 10 s of each ride minute, so most of the time the
     // panel is clear (Marc, Nov 26: pictures without test notes; a reminder each minute is enough).

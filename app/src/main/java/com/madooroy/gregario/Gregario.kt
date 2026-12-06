@@ -52,6 +52,8 @@ data class PanelState(
     /** Peloton resistance (0–100), shown with cadence so the rider needn't look at Peloton's screen. */
     val liveResistance: Int? = null,
     val liveHeartRate: Int? = null,
+    /** The rider's heart rate zones from intervals.icu (null without it): zone colors and the zone bar. */
+    val heartZones: com.madooroy.gregario.icu.HeartZones? = null,
     /** Why the workout paused (control taken, target refused); shown until resumed. */
     val alert: String? = null,
     /** Pedaling brings ERG to the first target before Start (only for a few minutes after choosing the workout). */
@@ -116,7 +118,8 @@ data class BikeHelp(val title: String, val body: String, val openGrupetto: Boole
 class Gregario private constructor(private val app: android.app.Application) {
     val settings = AppSettings(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val mutableState = MutableStateFlow(PanelState(ftp = settings.lastFtp))
+    private val mutableState = MutableStateFlow(PanelState(ftp = settings.lastFtp,
+        heartZones = com.madooroy.gregario.icu.HeartZones.decode(settings.lastHeartZones)))
     val state: StateFlow<PanelState> = mutableState
 
     private var session: WorkoutSession? = null
@@ -504,7 +507,7 @@ class Gregario private constructor(private val app: android.app.Application) {
         if (key.isBlank()) {
             // No intervals.icu: workout files only, ridden at the FTP typed in the settings.
             val ftp = settings.manualFtp.value.takeIf { it in FTP_RANGE } ?: 0
-            mutableState.update { it.copy(ftp = ftp, todayDate = today(), today = emptyList(),
+            mutableState.update { it.copy(ftp = ftp, heartZones = null, todayDate = today(), today = emptyList(),
                 message = if (ftp == 0) "Connect intervals.icu (or set your FTP) in the Gregario app"
                           else "intervals.icu not connected: ride your workout files") }
             loadFiles(); return
@@ -513,10 +516,14 @@ class Gregario private constructor(private val app: android.app.Application) {
         mutableState.update { it.copy(loading = true, message = null) }
         refreshJob = scope.launch {
             try {
-                val (ftp, all) = withContext(Dispatchers.IO) {
+                val (profile, all) = withContext(Dispatchers.IO) {
                     val api = IcuApi(key)
-                    (api.rideFtp() ?: settings.lastFtp) to api.plannedWorkouts(date)
+                    api.rideProfile() to api.plannedWorkouts(date)
                 }
+                val ftp = profile.first ?: settings.lastFtp
+                profile.second?.let { settings.lastHeartZones = it.encode() }
+                val zones = profile.second ?: com.madooroy.gregario.icu.HeartZones.decode(settings.lastHeartZones)
+                mutableState.update { it.copy(heartZones = zones) }
                 refreshFailures = 0
                 val list = all.filterNot { it.done }
                 val done = all.filter { it.done }.joinToString(", ") { it.name }
@@ -578,7 +585,7 @@ class Gregario private constructor(private val app: android.app.Application) {
     private fun loadRider() {
         refreshJob?.cancel(); refreshJob = null
         savedRideId = null
-        mutableState.update { it.copy(ftp = settings.lastFtp, today = emptyList(), files = emptyList(), todayDate = null,
+        mutableState.update { it.copy(ftp = settings.lastFtp, heartZones = com.madooroy.gregario.icu.HeartZones.decode(settings.lastHeartZones), today = emptyList(), files = emptyList(), todayDate = null,
             message = null, loading = false, strava = null, uploadStatus = null, waitingUploads = null, ftpStatus = null) }
         loadFiles(); refresh(); processUploads()
     }

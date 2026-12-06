@@ -1,3 +1,8 @@
+**New in 0.1.14:**
+
+- Heart rate zones on the panel: pulse and zone in the zone's colour, plus a zone bar with your heart rate marked and a percentage.
+- Tap the zone bar to switch between % of max, % of reserve and % of LTHR.
+
 **New in 0.1.13:**
 
 - The ride chart keeps a steady scale: blocks no longer shrink each minute as a ramp test climbs.

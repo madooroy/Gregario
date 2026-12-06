@@ -55,6 +55,12 @@ class IcuApi(
     /** Indoor ride FTP from the athlete's sport settings (VirtualRide, else Ride; indoor FTP first). */
     fun rideFtp(): Int? = IcuJson.rideFtp(MiniJson.parse(http("$baseUrl/athlete/0", auth)))
 
+    /** FTP and heart rate zones from one read of the athlete (both from the same sport settings). */
+    fun rideProfile(): Pair<Int?, HeartZones?> {
+        val athlete = MiniJson.parse(http("$baseUrl/athlete/0", auth))
+        return IcuJson.rideFtp(athlete) to IcuJson.rideHeartZones(athlete)
+    }
+
     /**
      * Set the indoor FTP in the same sport settings [rideFtp] reads (VirtualRide, else Ride), after a test,
      * when the rider taps Set FTP. Returns the indoor FTP intervals.icu now holds.
@@ -146,6 +152,15 @@ object IcuJson {
     fun rideFtp(athlete: Any?): Int? {
         val s = rideSettings(athlete) ?: return null
         return ((s["indoor_ftp"] as? Double)?.takeIf { it > 0 } ?: (s["ftp"] as? Double))?.toInt()?.takeIf { it > 0 }
+    }
+
+    /** Heart rate zones, LTHR and max HR from the same sport settings as [rideFtp]; resting HR from the athlete. */
+    @Suppress("UNCHECKED_CAST")
+    fun rideHeartZones(athlete: Any?): HeartZones? {
+        val s = rideSettings(athlete) ?: return null
+        fun num(v: Any?) = (v as? Double)?.toInt()
+        val tops = (s["hr_zones"] as? List<Any?>).orEmpty().mapNotNull { num(it) }
+        return HeartZones.of(tops, num(s["lthr"]), num(s["max_hr"]), num((athlete as? Map<String, Any?>)?.get("icu_resting_hr")))
     }
 
     val RIDE_TYPES = setOf("Ride", "VirtualRide", "GravelRide", "MountainBikeRide")

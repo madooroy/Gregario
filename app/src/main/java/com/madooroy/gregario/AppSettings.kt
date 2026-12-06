@@ -189,6 +189,16 @@ class AppSettings(context: Context) : com.madooroy.gregario.upload.StravaStore {
         get() = prefs.getInt(k(KEY_FTP), 0)
         set(v) { prefs.edit().putInt(k(KEY_FTP), v).apply() }
 
+    /** Last heart rate zones read from intervals.icu (HeartZones.encode), for riding offline. */
+    var lastHeartZones: String?
+        get() = prefs.getString(k("lastHeartZones"), null)
+        set(v) { prefs.edit().putString(k("lastHeartZones"), v).apply() }
+
+    /** Which percentage the panel's heart rate zone bar shows (HeartZones.Mode name); tapping the bar changes it. */
+    private val mutableHrPercent = MutableStateFlow(prefs.getString("hrPercent", "MAX") ?: "MAX")
+    val hrPercent: StateFlow<String> = mutableHrPercent
+    fun setHrPercent(m: String) { prefs.edit().putString("hrPercent", m).apply(); mutableHrPercent.value = m }
+
     /** Last workout used (raw intervals.icu event JSON), for riding offline. */
     var lastWorkoutJson: String?
         get() = prefs.getString(k(KEY_LAST), null)
