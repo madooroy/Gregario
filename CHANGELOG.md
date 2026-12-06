@@ -7,6 +7,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.18-test (Dec 6, 2026)
+
+- Download and install opens Android's installer fresh each time, so Settings' app list no longer shows behind "App installed" after the first update.
+
 ## 0.1.17-test (Dec 6, 2026)
 
 - Heart rate zones use the same colours as the power zones (intervals.icu's), so the panel has one palette.

@@ -1,3 +1,7 @@
+**New in 0.1.18:**
+
+- After an update, "App installed" no longer shows over Android's app list.
+
 **New in 0.1.17:**
 
 - Heart rate zones use the same colours as the power zones.

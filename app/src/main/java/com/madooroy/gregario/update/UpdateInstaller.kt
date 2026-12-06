@@ -59,6 +59,9 @@ object UpdateInstaller {
     fun installIntent(context: Context, apk: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", apk)
         return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            // A fresh installer task each time: the first update's "Allow from this source" left Settings' app list in the
+            // installer's task, and every later "App installed" showed over it (Marc, Dec 6; a Peloton has no recents
+            // screen to clear it).
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 }
