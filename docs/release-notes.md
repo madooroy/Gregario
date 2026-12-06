@@ -1,3 +1,7 @@
+**New in 0.1.17:**
+
+- Heart rate zones use the same colours as the power zones.
+
 **New in 0.1.16:**
 
 - Cadence targets stay on the panel for the whole step, not just the first 10 seconds.

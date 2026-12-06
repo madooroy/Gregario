@@ -7,6 +7,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.17-test (Dec 6, 2026)
+
+- Heart rate zones use the same colours as the power zones (intervals.icu's), so the panel has one palette.
+
 ## 0.1.16-test (Dec 6, 2026)
 
 - A step with a cadence target ("95 rpm") keeps its note on the panel for the whole step, since the cadence is held throughout. Other notes still show for 10 s at the step's start and each minute.

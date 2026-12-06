@@ -459,9 +459,11 @@ private fun LivePill(dot: Color, text: String, modifier: Modifier) {
     }
 }
 
-/** Heart rate zone colours, zone 1 first (intervals.icu allows up to 7 zones). */
-private val HrZoneColors = listOf(Color(0xFF4DB6AC), Color(0xFF66BB6A), Color(0xFFFFCA28), Color(0xFFFFA726),
-    Color(0xFFEF5350), Color(0xFFAB47BC), Color(0xFF8D6E63))
+/**
+ * Heart rate zone colours: the same as the power zones (intervals.icu's), zone 1 first, so the panel uses one palette
+ * (Marc, Dec 6). intervals.icu allows up to 7 heart rate zones.
+ */
+private val HrZoneColors = com.madooroy.gregario.workout.Zone.entries.map { Color(it.argb) }
 private fun hrZoneColor(zone: Int) = HrZoneColors[(zone - 1).coerceIn(0, HrZoneColors.lastIndex)]
 
 /** Heart rate with its zone ("130 bpm · Z2"), filled and outlined in the zone's colour; "Z2" stays for colour-blind riders. */
