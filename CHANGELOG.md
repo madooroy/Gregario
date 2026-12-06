@@ -7,6 +7,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.15-test (Dec 5, 2026)
+
+- New versions show when you open Gregario's screen (checked at most every 15 minutes), not only after tapping About & updates: Gregario runs all day, and it checked only every 6 hours.
+
 ## 0.1.14-test (Dec 5, 2026)
 
 - Heart rate zones from intervals.icu: the heart rate pill shows pulse and zone ("130 bpm · Z2") in the zone's colour, and a new row under the pills shows your zones as a bar with a marker at your heart rate and a percentage on the right. Tap the row to switch between % of max, % of heart rate reserve and % of LTHR (only those your intervals.icu settings allow); Gregario remembers the choice. Without intervals.icu zones or a heart rate strap, the panel is as before.

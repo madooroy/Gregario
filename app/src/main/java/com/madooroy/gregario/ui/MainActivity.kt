@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val gregario = Gregario.get(application)
-        gregario.checkForUpdate()
+        gregario.checkForUpdate(maxAgeMs = 15 * 60_000L)   // each visit, unless checked in the last 15 minutes
         canDraw = canDrawOverlays(this)
         bluetoothOk = com.madooroy.gregario.trainer.BlePermissions.granted(this)
         // Plug and play: riding a SmartSpin2K over Bluetooth and Android hasn't allowed it yet: ask right away.

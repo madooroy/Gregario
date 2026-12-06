@@ -280,9 +280,14 @@ class Gregario private constructor(private val app: android.app.Application) {
     val updateChecked = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
 
     /** Asks GitHub at most every 6 hours, when Gregario's screen opens ([force]: About's Check now); offline just means no answer. */
-    fun checkForUpdate(force: Boolean = false) {
+    /**
+     * Ask GitHub for a newer release, at most once per [maxAgeMs] unless [force]. Gregario runs all day (the panel
+     * service), so the screen asks with a short [maxAgeMs]: with 6 hours, a release out since the last check showed
+     * only after tapping About (Marc, Dec 5). GitHub allows about 60 checks an hour per home network.
+     */
+    fun checkForUpdate(force: Boolean = false, maxAgeMs: Long = 6 * 3_600_000L) {
         val now = System.currentTimeMillis()
-        if (!force && now - updateCheckedAt < 6 * 3_600_000L) return
+        if (!force && now - updateCheckedAt < maxAgeMs) return
         updateCheckedAt = now
         if (force) updateChecked.value = null
         scope.launch {

@@ -1,3 +1,7 @@
+**New in 0.1.15:**
+
+- A new version now shows as soon as you open Gregario's screen, without tapping About & updates.
+
 **New in 0.1.14:**
 
 - Heart rate zones on the panel: pulse and zone in the zone's colour, plus a zone bar with your heart rate marked and a percentage.
