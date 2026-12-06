@@ -369,6 +369,8 @@ private fun UnitW() = Text(" W", fontSize = 14.sp, color = Dim, maxLines = 1, so
 
 /** How long a step's note shows: at the step's start and at the start of each ride minute. */
 private const val NOTE_SECONDS = 10
+/** A note with a cadence target ("95 rpm", "75–90 rpm") stays up for the whole step. */
+private val CADENCE_NOTE = Regex("""\d+(–\d+)? rpm""")
 /** Gap between the Target and Now columns. */
 private val COL_GAP = 8.dp   // 12 cut "60–70% FTP" to "60–70% FT" (Nov 25 ride)
 
@@ -652,9 +654,10 @@ private fun RideTop(gregario: Gregario, s: PanelState) {
         })
     }
     // A step's note shows for its first 10 s and then for the first 10 s of each ride minute, so most of the time the
-    // panel is clear (Marc, Nov 26: pictures without test notes; a reminder each minute is enough).
+    // panel is clear (Marc, Nov 26: pictures without test notes; a reminder each minute is enough). A cadence target
+    // ("95 rpm") is held for the whole step, so its note stays up the whole step (Marc, Dec 6: it went after 10 s).
     val intoStep = (step?.seconds ?: 0) - snap.stepRemaining
-    snap.note?.takeIf { intoStep < NOTE_SECONDS || snap.elapsed % 60 < NOTE_SECONDS }?.let {
+    snap.note?.takeIf { CADENCE_NOTE.containsMatchIn(it) || intoStep < NOTE_SECONDS || snap.elapsed % 60 < NOTE_SECONDS }?.let {
         Text(it, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NoteFg,
             modifier = Modifier.fillMaxWidth().background(NoteBg, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 7.dp))
     }

@@ -7,6 +7,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.16-test (Dec 6, 2026)
+
+- A step with a cadence target ("95 rpm") keeps its note on the panel for the whole step, since the cadence is held throughout. Other notes still show for 10 s at the step's start and each minute.
+
 ## 0.1.15-test (Dec 5, 2026)
 
 - New versions show when you open Gregario's screen (checked at most every 15 minutes), not only after tapping About & updates: Gregario runs all day, and it checked only every 6 hours.
