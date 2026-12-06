@@ -657,9 +657,14 @@ private fun RideTop(gregario: Gregario, s: PanelState) {
     // panel is clear (Marc, Nov 26: pictures without test notes; a reminder each minute is enough). A cadence target
     // ("95 rpm") is held for the whole step, so its note stays up the whole step (Marc, Dec 6: it went after 10 s).
     val intoStep = (step?.seconds ?: 0) - snap.stepRemaining
-    snap.note?.takeIf { CADENCE_NOTE.containsMatchIn(it) || intoStep < NOTE_SECONDS || snap.elapsed % 60 < NOTE_SECONDS }?.let {
-        Text(it, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NoteFg,
-            modifier = Modifier.fillMaxWidth().background(NoteBg, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 7.dp))
+    val note = snap.note?.takeIf { CADENCE_NOTE.containsMatchIn(it) || intoStep < NOTE_SECONDS || snap.elapsed % 60 < NOTE_SECONDS }
+    // A workout with notes keeps the note's row all ride, one line, empty between notes: the panel grew and shrank
+    // with each note and jumped on screen (Marc, Dec 6). A workout without notes has no row.
+    if (w.steps.any { !it.text.isNullOrBlank() }) {
+        Text(note ?: "", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NoteFg, maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().background(if (note != null) NoteBg else Color.Transparent, RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 7.dp))
     }
 }
 

@@ -10,6 +10,7 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 ## 0.1.16-test (Dec 6, 2026)
 
 - A step with a cadence target ("95 rpm") keeps its note on the panel for the whole step, since the cadence is held throughout. Other notes still show for 10 s at the step's start and each minute.
+- A workout with notes keeps the note line on the panel all ride (empty between notes, one line), so the panel no longer grows and shrinks, and jumps, as notes come and go.
 
 ## 0.1.15-test (Dec 5, 2026)
 

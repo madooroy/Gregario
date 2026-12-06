@@ -1,6 +1,7 @@
 **New in 0.1.16:**
 
 - Cadence targets stay on the panel for the whole step, not just the first 10 seconds.
+- The panel keeps its size during workouts with notes, instead of jumping as notes come and go.
 
 **New in 0.1.15:**
 
