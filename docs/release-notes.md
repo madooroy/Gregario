@@ -1,3 +1,7 @@
+**New in 0.1.19:**
+
+- Workouts planned in watts on intervals.icu now ride, at exactly the planned watts.
+
 **New in 0.1.18:**
 
 - After an update, "App installed" no longer shows over Android's app list.

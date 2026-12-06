@@ -25,8 +25,9 @@ class IcuApi(
     /**
      * Planned rides on [date] (yyyy-MM-dd, the athlete's local date). A workout that cannot be ridden here
      * is still listed, with its [PlannedWorkout.problem], so one bad step does not hide the rest of the day.
+     * Watt steps are read as % of [ftp].
      */
-    fun plannedWorkouts(date: String): List<PlannedWorkout> {
+    fun plannedWorkouts(date: String, ftp: Int? = null): List<PlannedWorkout> {
         val list = MiniJson.parse(http("$baseUrl/athlete/0/events?oldest=$date&newest=$date&category=WORKOUT", auth))
         return IcuJson.events(list).mapNotNull { (id, ev) ->
             // Already ridden: intervals.icu pairs the ride with the event (one card on the calendar, event still there).
@@ -37,7 +38,7 @@ class IcuApi(
             // The list may leave out workout_doc; fetch the single event when it does.
             val full = if (ev.contains("\"workout_doc\"")) ev else http("$baseUrl/athlete/0/events/$id", auth)
             try {
-                val w = IcuParser.parseEvent(full)
+                val w = IcuParser.parseEvent(full, ftp)
                 when {
                     w.steps.isNotEmpty() -> PlannedWorkout(id, w.name, date, w, full, w.problem())
                     // Workouts synced in from other apps can have a workout_doc with no steps: say so rather than hide them.

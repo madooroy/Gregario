@@ -209,13 +209,34 @@ class WorkoutTest {
         assertEquals("Warm up", w.steps[0].text)
     }
 
+    @Test fun `intervals_icu watt steps ride at the planned watts`() {
+        // Dec 6: "Test 5" planned in watts was refused ("Only %FTP steps are supported (got w)").
+        val json = """{"name":"Test 5","workout_doc":{"steps":[
+            {"duration":240,"ramp":true,"power":{"units":"w","start":140,"end":150}},
+            {"reps":2,"steps":[{"duration":60,"power":{"units":"w","value":355},"cadence":{"units":"rpm","value":95}},
+                               {"duration":60,"power":{"units":"w","start":145,"end":155}}]},
+            {"duration":120,"ramp":true,"power":{"units":"w","start":150,"end":130}}]}}"""
+        val w = IcuParser.parseEvent(json, 323)
+        assertNull(w.problem())
+        assertEquals(240 + 2 * 120 + 120, w.totalSeconds)
+        assertEquals(140, watts(w.pctAt(0.0), 323))
+        assertEquals(355, watts(w.pctAt(270.0), 323))
+        assertEquals("95 rpm", w.steps[1].text)
+        assertEquals(145, watts(w.pctAt(330.0), 323))                                // a range rides at its bottom
+        assertEquals(155, (w.steps[2] as Step.Steady).top?.let { watts(it, 323) })
+        assertEquals(130, watts(w.pctAt(599.9), 323))
+        // Watts stay watts at any FTP the rider has: the same plan at 250 W FTP still asks for 355 W.
+        assertEquals(355, watts(IcuParser.parseEvent(json, 250).pctAt(270.0), 250))
+    }
+
     @Test fun `intervals_icu ranges, units, missing times and huge repeats`() {
         val range = """{"name":"R","workout_doc":{"steps":[{"duration":600,"power":{"units":"%ftp","start":88,"end":94}}]}}"""
         // A range: ERG to the bottom (88%), the top kept for the knob and the panel.
         assertEquals(Step.Steady(600, 88.0, top = 94.0), IcuParser.parseEvent(range).steps[0])
         fun fails(json: String) = try { IcuParser.parseEvent(json); false } catch (e: IllegalArgumentException) { true }
         assertTrue(fails("""{"workout_doc":{"steps":[{"duration":600,"power":{"value":250}}]}}"""))                  // no units
-        assertTrue(fails("""{"workout_doc":{"steps":[{"duration":600,"power":{"units":"w","value":250}}]}}"""))      // watts
+        assertTrue(fails("""{"workout_doc":{"steps":[{"duration":600,"power":{"units":"w","value":250}}]}}"""))      // watts, no FTP
+        assertTrue(fails("""{"workout_doc":{"steps":[{"duration":600,"power":{"units":"%hr","value":70}}]}}"""))     // heart rate
         assertTrue(fails("""{"workout_doc":{"duration":1200,"steps":[{"duration":600,"power":{"units":"%ftp","value":60}},
             {"distance":5000,"power":{"units":"%ftp","value":60}}]}}"""))                                          // distance step
         assertTrue(fails("""{"workout_doc":{"steps":[{"reps":100000,"steps":[{"duration":1,"power":{"units":"%ftp","value":60}}]}]}}"""))

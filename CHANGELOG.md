@@ -7,6 +7,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.19-test (Dec 6, 2026)
+
+- intervals.icu workouts planned in watts ride: watt steps, ramps and ranges are read as % of your ride FTP, so each step asks for exactly the planned watts. Before, they were refused ("Only %FTP steps are supported").
+
 ## 0.1.18-test (Dec 6, 2026)
 
 - Download and install opens Android's installer fresh each time, so Settings' app list no longer shows behind "App installed" after the first update.

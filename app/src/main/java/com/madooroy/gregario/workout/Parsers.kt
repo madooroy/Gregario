@@ -107,19 +107,20 @@ internal fun Step.withNote(extra: String?): Step {
 
 /**
  * Reads an intervals.icu planned workout (`workout_doc` of a calendar event).
- * Each step has `duration` (s) and `power` with `units` "%ftp" and either `value` or `start`/`end`.
+ * Each step has `duration` (s) and `power` with `units` "%ftp" or "w" and either `value` or `start`/`end`.
+ * Watts become % of [riderFtp] (as an .erg file's do), so they ride at exactly the planned watts at that FTP.
  * `start`/`end` with `ramp: true` is a ramp; without it, a target range (ridden at its middle).
  * `reps` + nested `steps` is a repeat block; `text` is a note.
  * Throws IllegalArgumentException with a rider-readable reason when a workout cannot be ridden as planned:
- * a step not in %FTP, or steps with no time (distance, lap press) so the total does not match `workout_doc.duration`.
+ * a step not in %FTP or watts (or in watts with no FTP), or steps with no time (distance, lap press) so the total does not match `workout_doc.duration`.
  * Checked against a real account's library and calendar (Nov 2026).
  */
 object IcuParser {
     @Suppress("UNCHECKED_CAST")
-    fun parseEvent(json: String): Workout {
+    fun parseEvent(json: String, riderFtp: Int? = null): Workout {
         val ev = MiniJson.parse(json) as? Map<String, Any?> ?: emptyMap()   // anything else: no steps, skipped
         val doc = ev["workout_doc"] as? Map<String, Any?> ?: emptyMap()
-        val w = Workout(ev["name"] as? String ?: "Workout", steps(doc["steps"] as? List<Any?> ?: emptyList()),
+        val w = Workout(ev["name"] as? String ?: "Workout", steps(doc["steps"] as? List<Any?> ?: emptyList(), riderFtp),
             ev["description"] as? String ?: "")
         val planned = (doc["duration"] as? Double)?.toInt()
         require(planned == null || kotlin.math.abs(planned - w.totalSeconds) <= 1) {
@@ -129,7 +130,7 @@ object IcuParser {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun steps(arr: List<Any?>): List<Step> {
+    private fun steps(arr: List<Any?>, riderFtp: Int?): List<Step> {
         val out = mutableListOf<Step>()
         for (item in arr) {
             val s = item as? Map<String, Any?> ?: continue
@@ -138,7 +139,7 @@ object IcuParser {
             if (inner != null) {
                 // A block's own text ("Do not push big power here 3x") goes on its first step; a bare "3x" adds nothing.
                 val blockText = (s["text"] as? String)?.trim()?.takeIf { it.isNotEmpty() && !it.matches(Regex("\\d+\\s*[xX]")) }
-                val block = steps(inner).mapIndexed { k, st -> if (k == 0) st.withNote(blockText) else st }
+                val block = steps(inner, riderFtp).mapIndexed { k, st -> if (k == 0) st.withNote(blockText) else st }
                 val reps = (num(s, "reps") ?: 1.0).toInt()
                 require(reps in 1..Workout.MAX_REPS) { "Repeat ${reps}x is out of range" }
                 repeat(reps) { out += block }
@@ -160,8 +161,13 @@ object IcuParser {
             val p = s["power"] as? Map<String, Any?>
             if (p == null || s["freeride"] == true) { out += Step.Free(sec, note); continue }
             val units = p["units"] as? String
-            require(units == "%ftp") { "Only %FTP steps are supported (got ${units ?: "no units"})" }
-            val start = num(p, "start"); val end = num(p, "end"); val value = num(p, "value")
+            require(units == "%ftp" || units == "w") { "Only %FTP and watt steps are supported (got ${units ?: "no units"})" }
+            val scale = if (units == "w") {
+                require(riderFtp != null && riderFtp > 0) { "This workout is in watts and there's no FTP to scale it" }
+                100.0 / riderFtp
+            } else 1.0
+            fun pct(k: String) = num(p, k)?.times(scale)
+            val start = pct("start"); val end = pct("end"); val value = pct("value")
             out += when {
                 s["ramp"] == true -> {
                     require(start != null && end != null) { "A ramp without start and end" }

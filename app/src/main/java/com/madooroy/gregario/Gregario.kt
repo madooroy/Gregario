@@ -523,7 +523,9 @@ class Gregario private constructor(private val app: android.app.Application) {
             try {
                 val (profile, all) = withContext(Dispatchers.IO) {
                     val api = IcuApi(key)
-                    api.rideProfile() to api.plannedWorkouts(date)
+                    // FTP first: watt steps are read as % of it.
+                    val profile = api.rideProfile()
+                    profile to api.plannedWorkouts(date, (profile.first ?: settings.lastFtp).takeIf { it in FTP_RANGE })
                 }
                 val ftp = profile.first ?: settings.lastFtp
                 profile.second?.let { settings.lastHeartZones = it.encode() }
@@ -549,7 +551,7 @@ class Gregario private constructor(private val app: android.app.Application) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Timber.w(e, "Gregario refresh failed")
                 val json = settings.lastWorkoutJson
-                val last = json?.let { runCatching { IcuParser.parseEvent(it) }.getOrNull() }?.takeIf { it.problem() == null }
+                val last = json?.let { runCatching { IcuParser.parseEvent(it, settings.lastFtp.takeIf { f -> f in FTP_RANGE }) }.getOrNull() }?.takeIf { it.problem() == null }
                 mutableState.update {
                     it.copy(loading = false, todayDate = date,
                         message = "Couldn't reach intervals.icu (${e.message})" + if (last != null) " · last workout available" else "",
