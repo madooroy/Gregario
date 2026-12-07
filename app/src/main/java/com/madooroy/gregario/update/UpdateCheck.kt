@@ -48,7 +48,7 @@ object UpdateCheck {
             val size = apk?.optLong("size") ?: 0
             val url = apk?.optString("browser_download_url")?.takeIf { u -> u.startsWith("https://github.com/madooroy/Gregario/releases/download/") }
             Release(
-                it.getString("tag_name").removePrefix("v").substringBefore('-'), it.optString("html_url", RELEASES), it.optBoolean("prerelease"),
+                it.getString("tag_name").trimStart('v', 'V').substringBefore('-'), it.optString("html_url", RELEASES), it.optBoolean("prerelease"),
                 apkUrl = url.takeIf { sha != null && size > 0 },
                 apkSize = size,
                 sha256 = sha,

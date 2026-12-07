@@ -109,7 +109,7 @@ internal fun Step.withNote(extra: String?): Step {
  * Reads an intervals.icu planned workout (`workout_doc` of a calendar event).
  * Each step has `duration` (s) and `power` with `units` "%ftp" or "w" and either `value` or `start`/`end`.
  * Watts become % of [riderFtp] (as an .erg file's do), so they ride at exactly the planned watts at that FTP.
- * `start`/`end` with `ramp: true` is a ramp; without it, a target range (ridden at its middle).
+ * `start`/`end` with `ramp: true` is a ramp; without it, a target range (ridden at its bottom, its top shown).
  * `reps` + nested `steps` is a repeat block; `text` is a note.
  * Throws IllegalArgumentException with a rider-readable reason when a workout cannot be ridden as planned:
  * a step not in %FTP or watts (or in watts with no FTP), or steps with no time (distance, lap press) so the total does not match `workout_doc.duration`.

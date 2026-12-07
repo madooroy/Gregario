@@ -910,7 +910,11 @@ class Gregario private constructor(private val app: android.app.Application) {
             // Saved for the rider who asked; shown only if they are still the rider (review R3).
             if (msg.startsWith("Indoor")) {
                 settings.setLastFtpFor(rider, watts)
-                if (settings.rider.value == rider) mutableState.update { it.copy(ftp = watts) }
+                if (settings.rider.value == rider) {
+                    mutableState.update { it.copy(ftp = watts) }
+                    // Workouts in watts (planned or files) were read as % of the old FTP: read them again at the new one (review).
+                    refresh()
+                }
             }
             mutableState.update { it.copy(ftpStatus = msg) }
         }

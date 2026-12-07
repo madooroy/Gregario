@@ -1,3 +1,8 @@
+**New in 0.1.20:**
+
+- Download and install checks that the new version is a genuine Gregario signed with the same key before installing it.
+- After Set FTP, workouts planned in watts keep their planned watts.
+
 **New in 0.1.19:**
 
 - Workouts planned in watts on intervals.icu now ride, at exactly the planned watts.

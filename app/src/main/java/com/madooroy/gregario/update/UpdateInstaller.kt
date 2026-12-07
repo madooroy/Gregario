@@ -70,8 +70,10 @@ object UpdateInstaller {
         if (update.versionName != version) error("The download is version ${update.versionName}, not $version")
         if (PackageInfoCompat.getLongVersionCode(update) <= PackageInfoCompat.getLongVersionCode(installed))
             error("The download isn't newer than this Gregario")
-        val mine = signers(installed)
-        if (mine.isEmpty() || signers(update) != mine) error("The download isn't signed like this Gregario (a different build or key)")
+        // The download must carry this Gregario's key, now or in its key history (so a planned key change still updates).
+        val mine = signers(installed, current = true)
+        if (mine.isEmpty() || !signers(update, current = false).containsAll(mine))
+            error("The download isn't signed like this Gregario (a different build or key)")
     }
 
     @Suppress("DEPRECATION") // GET_SIGNATURES for Android 8 and older (the Bike+ runs 10, older Pelotons less)
@@ -79,9 +81,10 @@ object UpdateInstaller {
         if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
 
     @Suppress("DEPRECATION")
-    private fun signers(p: PackageInfo): Set<String> {
+    private fun signers(p: PackageInfo, current: Boolean): Set<String> {
         val sigs = if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.let {
-            if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory
+            if (current || it.hasMultipleSigners()) it.apkContentsSigners
+            else it.apkContentsSigners.orEmpty() + it.signingCertificateHistory.orEmpty()
         } else p.signatures
         return sigs.orEmpty().map { it.toCharsString() }.toSet()
     }
