@@ -5,7 +5,7 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
-(nothing yet)
+- Download and install also checks the downloaded APK is Gregario, the release's version, newer than the installed one and signed with the same key (as Grupetto's updater does), so a bad release is refused with a clear reason before Android's installer opens.
 
 ## 0.1.19-test (Dec 6, 2026)
 

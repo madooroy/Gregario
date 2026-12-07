@@ -2,7 +2,10 @@ package com.madooroy.gregario.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import java.net.HttpURLConnection
@@ -13,8 +16,10 @@ import java.security.MessageDigest
  * About's Download and install button: downloads the release's Gregario.apk and hands it to Android's installer, so updating is
  * two taps on the tablet (Download and install, then Install), with no computer and no browser (a Peloton has none).
  *
- * Android itself refuses an APK not signed like this Gregario, and asks the rider, the first time, to allow
- * Gregario to install apps. Gregario also checks the size and the SHA-256 GitHub lists for the file.
+ * Android asks the rider, the first time, to allow Gregario to install apps. Before handing the file over, Gregario checks
+ * the size and the SHA-256 GitHub lists for it, then (as Grupetto's updater does) that it is Gregario, the release's version,
+ * newer than this one and signed with this Gregario's key. The checksum comes from the same GitHub release as the file; the
+ * key is the one only the real builds carry, so a bad release says so here instead of failing in Android's installer.
  */
 object UpdateInstaller {
     /** Where the download goes (cache/update, emptied before each download; shared with the installer only). */
@@ -49,10 +54,36 @@ object UpdateInstaller {
             if (done != r.apkSize) error("The download was incomplete")
             val hex = sha.digest().joinToString("") { "%02x".format(it) }
             if (hex != expected) error("The download didn't match GitHub's checksum")
+            verify(context, file, r.version)
             return file
         } catch (e: Exception) {
             file.delete(); throw e
         } finally { c.disconnect() }
+    }
+
+    /** Throws with a reason unless [apk] is a newer Gregario [version] signed with this Gregario's key. */
+    private fun verify(context: Context, apk: File, version: String) {
+        val pm = context.packageManager
+        val installed = pm.getPackageInfo(context.packageName, signingFlag)
+        val update = pm.getPackageArchiveInfo(apk.path, signingFlag) ?: error("The download isn't an app Android can read")
+        if (update.packageName != context.packageName) error("The download isn't Gregario")
+        if (update.versionName != version) error("The download is version ${update.versionName}, not $version")
+        if (PackageInfoCompat.getLongVersionCode(update) <= PackageInfoCompat.getLongVersionCode(installed))
+            error("The download isn't newer than this Gregario")
+        val mine = signers(installed)
+        if (mine.isEmpty() || signers(update) != mine) error("The download isn't signed like this Gregario (a different build or key)")
+    }
+
+    @Suppress("DEPRECATION") // GET_SIGNATURES for Android 8 and older (the Bike+ runs 10, older Pelotons less)
+    private val signingFlag get() =
+        if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+
+    @Suppress("DEPRECATION")
+    private fun signers(p: PackageInfo): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.let {
+            if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory
+        } else p.signatures
+        return sigs.orEmpty().map { it.toCharsString() }.toSet()
     }
 
     /** Android's installer for [apk]: "Do you want to install an update to this existing application?". */
