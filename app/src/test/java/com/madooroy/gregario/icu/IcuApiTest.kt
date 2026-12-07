@@ -39,11 +39,20 @@ class IcuApiTest {
 
     @Test fun `only rides, and a bad workout is listed with its reason`() {
         val list = """[{"id":1,"category":"WORKOUT","type":"Rowing","name":"Row","workout_doc":{"steps":[{"duration":600,"power":{"units":"%ftp","value":80}}]}},
-            {"id":2,"category":"WORKOUT","type":"VirtualRide","name":"Odd","workout_doc":{"steps":[{"duration":600,"power":{"units":"w","value":200}}]}},
+            {"id":2,"category":"WORKOUT","type":"VirtualRide","name":"Odd","workout_doc":{"steps":[{"duration":600,"power":{"units":"%hr","value":70}}]}},
             {"id":3,"category":"WORKOUT","type":"Ride","name":"Good","workout_doc":{"steps":[{"duration":600,"power":{"units":"%ftp","value":60}}]}}]"""
         val got = IcuApi("k", http = { _, _ -> list }).plannedWorkouts("2026-11-20")
         assertEquals(listOf("Odd", "Good"), got.map { it.name })
         assertEquals(true, got[0].problem!!.contains("%FTP")); assertNull(got[1].problem)
+    }
+
+    @Test fun `a workout planned in watts rides at that FTP, and needs one`() {
+        val list = """[{"id":4,"category":"WORKOUT","type":"VirtualRide","name":"Watts","workout_doc":{"steps":[{"duration":600,"power":{"units":"w","value":200}}]}}]"""
+        val api = IcuApi("k", http = { _, _ -> list })
+        val p = api.plannedWorkouts("2026-11-20", 250).single()
+        assertNull(p.problem)
+        assertEquals(200, com.madooroy.gregario.workout.watts(p.workout.pctAt(0.0), 250))
+        assertEquals(true, api.plannedWorkouts("2026-11-20").single().problem!!.contains("FTP"))
     }
 
     @Test fun `a workout already ridden today is marked done, not offered`() {
