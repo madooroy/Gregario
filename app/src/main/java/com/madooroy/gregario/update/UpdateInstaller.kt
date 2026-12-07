@@ -82,11 +82,12 @@ object UpdateInstaller {
 
     @Suppress("DEPRECATION")
     private fun signers(p: PackageInfo, current: Boolean): Set<String> {
-        val sigs = if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.let {
-            if (current || it.hasMultipleSigners()) it.apkContentsSigners
-            else it.apkContentsSigners.orEmpty() + it.signingCertificateHistory.orEmpty()
-        } else p.signatures
-        return sigs.orEmpty().map { it.toCharsString() }.toSet()
+        val sigs: List<android.content.pm.Signature> = if (Build.VERSION.SDK_INT >= 28) {
+            val info = p.signingInfo ?: return emptySet()
+            val now = info.apkContentsSigners?.toList().orEmpty()
+            if (current || info.hasMultipleSigners()) now else now + info.signingCertificateHistory?.toList().orEmpty()
+        } else p.signatures?.toList().orEmpty()
+        return sigs.map { it.toCharsString() }.toSet()
     }
 
     /** Android's installer for [apk]: "Do you want to install an update to this existing application?". */
