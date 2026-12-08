@@ -1,3 +1,7 @@
+**New in 0.1.22:**
+
+- Fix: Download and install works again on the Peloton (0.1.20 and 0.1.21 refused updates there; install this one once from the browser).
+
 **New in 0.1.21:**
 
 - A power zone bar, like the heart rate bar: where your watts sit, and the target.

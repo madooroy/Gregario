@@ -7,6 +7,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.22-test (Dec 8, 2026)
+
+- Fix: Download and install refused real updates on Android 9-12 (the Bike+ runs 10) as "not signed like this Gregario": Android leaves a downloaded APK's newer signing info empty there, so the check now also reads the older signatures, as Grupetto's updater does. 0.1.20 and 0.1.21 can't install updates on the Bike+: install 0.1.22 once from the browser or the laptop.
+
 ## 0.1.21-test (Dec 8, 2026)
 
 - Power zone bar above the pills: Z1-Z6 as equal sections in intervals.icu colours, a white mark for the live watts, a dashed gold mark for the target, and "Z2 · 61%" beside it (above 150% FTP the mark sits at the right end and reads Z7).

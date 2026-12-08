@@ -76,17 +76,19 @@ object UpdateInstaller {
             error("The download isn't signed like this Gregario (a different build or key)")
     }
 
-    @Suppress("DEPRECATION") // GET_SIGNATURES for Android 8 and older (the Bike+ runs 10, older Pelotons less)
+    // Both: on Android 9-12 a downloaded APK's signingInfo comes back empty (Dec 8, Bike+ on Android 10 refused 0.1.21
+    // as "not signed like this Gregario"); GET_SIGNATURES fills [PackageInfo.signatures] everywhere, as Grupetto's updater uses.
+    @Suppress("DEPRECATION")
     private val signingFlag get() =
-        if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        PackageManager.GET_SIGNATURES or (if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else 0)
 
+    /** The signers: signingInfo's when Android filled it (with the key history when not [current]), else signatures. */
     @Suppress("DEPRECATION")
     private fun signers(p: PackageInfo, current: Boolean): Set<String> {
-        val sigs: List<android.content.pm.Signature> = if (Build.VERSION.SDK_INT >= 28) {
-            val info = p.signingInfo ?: return emptySet()
-            val now = info.apkContentsSigners?.toList().orEmpty()
-            if (current || info.hasMultipleSigners()) now else now + info.signingCertificateHistory?.toList().orEmpty()
-        } else p.signatures?.toList().orEmpty()
+        val info = if (Build.VERSION.SDK_INT >= 28) p.signingInfo else null
+        val now = info?.apkContentsSigners?.toList().orEmpty().ifEmpty { p.signatures?.toList().orEmpty() }
+        val sigs = if (current || info == null || info.hasMultipleSigners()) now
+            else now + info.signingCertificateHistory?.toList().orEmpty()
         return sigs.map { it.toCharsString() }.toSet()
     }
 
