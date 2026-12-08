@@ -509,6 +509,55 @@ private fun HeartZoneBar(z: HeartZones, bpm: Int, label: String?, onTap: () -> U
     }
 }
 
+/** Z1-Z6 as equal sections, so recovery (0-55%) and anaerobic (120-150%) don't swamp the bar; above 150% (Z7) pins right. */
+private val PowerZoneEdges = listOf(0.0, 55.0, 75.0, 90.0, 105.0, 120.0, 150.0)
+
+/** Where [pct] of FTP sits on the equal-section bar, 0..1. */
+internal fun powerBarPosition(pct: Double): Float {
+    val n = PowerZoneEdges.size - 1
+    if (pct >= PowerZoneEdges.last()) return 1f
+    val i = (1..n).first { pct < PowerZoneEdges[it] } - 1
+    val f = (pct - PowerZoneEdges[i]) / (PowerZoneEdges[i + 1] - PowerZoneEdges[i])
+    return ((i + f.coerceIn(0.0, 1.0)) / n).toFloat().coerceIn(0f, 1f)
+}
+
+/**
+ * The live power on Z1-Z6 in intervals.icu's colours, one equal section each (like [HeartZoneBar]): a white mark for
+ * now, a dashed gold mark for the target, and "Z2 · 61%" beside it. The zone the watts are in is bright, the rest dim.
+ */
+@Composable
+private fun PowerZoneBar(livePct: Double, targetPct: Double?) {
+    val zone = com.madooroy.gregario.workout.Zone.of(livePct)
+    Row(Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Canvas(Modifier.weight(1f).height(18.dp)) {
+            val n = PowerZoneEdges.size - 1
+            val barH = 8.dp.toPx(); val top = (size.height - barH) / 2; val gap = 1.5.dp.toPx(); val seg = size.width / n
+            for (i in 0 until n) {
+                val x0 = i * seg + if (i > 0) gap / 2 else 0f
+                val x1 = (i + 1) * seg - if (i < n - 1) gap / 2 else 0f
+                drawRoundRect(HrZoneColors[i].copy(alpha = if (i == zone.ordinal) 1f else 0.35f),
+                    topLeft = androidx.compose.ui.geometry.Offset(x0, top), size = androidx.compose.ui.geometry.Size(x1 - x0, barH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2))
+            }
+            val mw = 3.dp.toPx()
+            if (targetPct != null && !targetPct.isNaN()) {
+                // Target: a dashed gold mark, three short dashes over the bar's height.
+                val tx = powerBarPosition(targetPct) * size.width; val dash = size.height / 5
+                for (k in 0 until 3) drawRect(Accent, topLeft = androidx.compose.ui.geometry.Offset(tx - 1f, k * 2 * dash),
+                    size = androidx.compose.ui.geometry.Size(2.dp.toPx(), dash))
+            }
+            val mx = powerBarPosition(livePct) * size.width
+            drawRoundRect(Color(0xFF0A0F16), topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2 - 1.5f, 0f),
+                size = androidx.compose.ui.geometry.Size(mw + 3f, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(mw))
+            drawRoundRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2, 1f),
+                size = androidx.compose.ui.geometry.Size(mw, size.height - 2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(mw))
+        }
+        Text("${zone.name} · ${livePct.roundToInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Fg,
+            maxLines = 1, softWrap = false)
+    }
+}
+
 /** One of the six numbers: label, big value, small line under it. */
 @Composable
 private fun Cell(label: String, value: String, under: String, modifier: Modifier, color: Color = Fg,
@@ -637,6 +686,11 @@ private fun RideTop(gregario: Gregario, s: PanelState) {
             }
         }
     }
+    // Power zones like the heart rate bar below: where the live watts sit, and the target (Marc, Dec 8).
+    val barFtp = s.workoutFtp.takeIf { it > 0 } ?: s.ftp
+    val barTarget = if (s.riderControl) null else snap.targetWatts?.let { it + s.shiftOffset }
+    val livePct = s.livePower?.takeIf { barFtp > 0 }?.let { it * 100.0 / barFtp }
+    if (livePct != null) PowerZoneBar(livePct, barTarget?.takeIf { barFtp > 0 }?.let { it * 100.0 / barFtp })
     val zones = s.heartZones
     val bpm = s.liveHeartRate
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {

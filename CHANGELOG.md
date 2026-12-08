@@ -5,6 +5,11 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
+(nothing yet)
+
+## 0.1.21-test (Dec 8, 2026)
+
+- Power zone bar above the pills: Z1-Z6 as equal sections in intervals.icu colours, a white mark for the live watts, a dashed gold mark for the target, and "Z2 · 61%" beside it (above 150% FTP the mark sits at the right end and reads Z7).
 - On the last step, the panel shows "Finish … in 0:51" (a countdown to the end of the workout) instead of "Last step", on the main page and under Coming up.
 
 ## 0.1.20-test (Dec 6, 2026)

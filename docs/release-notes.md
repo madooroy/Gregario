@@ -1,3 +1,8 @@
+**New in 0.1.21:**
+
+- A power zone bar, like the heart rate bar: where your watts sit, and the target.
+- On the last step, the panel counts down to the finish.
+
 **New in 0.1.20:**
 
 - Download and install checks that the new version is a genuine Gregario signed with the same key before installing it.
