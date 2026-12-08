@@ -5,7 +5,7 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 ## Next release
 
-(nothing yet)
+- On the last step, the panel shows "Finish … in 0:51" (a countdown to the end of the workout) instead of "Last step", on the main page and under Coming up.
 
 ## 0.1.20-test (Dec 6, 2026)
 

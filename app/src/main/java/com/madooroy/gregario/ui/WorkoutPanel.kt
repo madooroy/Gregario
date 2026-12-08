@@ -703,7 +703,7 @@ private fun ChartsBottom(s: PanelState) {
 @Composable
 private fun ThenLine(s: PanelState) {
     val w = s.workout!!; val snap = s.snap!!
-    val nw = snap.nextWatts ?: run { Text("Last step", fontSize = 13.sp, color = Dim); return }
+    val nw = snap.nextWatts ?: run { FinishLine(snap.stepRemaining, divider = true); return }
     val nstep = w.steps.getOrNull(snap.stepIndex + 1)
     val npct = ridden(nstep?.pctAt(0.0) ?: Double.NaN, snap.intensityPct)
     // A ramp or range next shows where it goes ("197→148 W", "60→45%").
@@ -724,6 +724,17 @@ private fun ThenLine(s: PanelState) {
         Text(pctPart + mmss(snap.nextStepSeconds ?: 0), fontSize = 11.sp, color = Dim, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text("in ${mmss(snap.stepRemaining)}", fontSize = 12.sp, color = Accent, maxLines = 1)
+    }
+}
+
+/** The last step's "next": "Finish … in 0:51", counting down to the end of the workout. */
+@Composable
+private fun FinishLine(remaining: Int, divider: Boolean = false) {
+    if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Finish", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Fg, maxLines = 1)
+        Text("last step", fontSize = 11.sp, color = Dim, maxLines = 1, modifier = Modifier.weight(1f))
+        Text("in ${mmss(remaining)}", fontSize = 12.sp, color = Accent, maxLines = 1)
     }
 }
 
@@ -763,7 +774,8 @@ private fun DetailsBottom(gregario: Gregario, s: PanelState) {
         Text("Coming up", fontSize = 11.sp, color = Dim)
         // Two lines fewer: the bottom of this page holds the panel's size and opacity (Marc, Dec 2).
         val next = ((snap.stepIndex + 1)..minOf(w.steps.lastIndex, snap.stepIndex + COMING_UP - 2)).toList()
-        if (next.isEmpty()) Text("Last step", fontSize = 13.sp, color = Dim)
+        // On the last step, the workout's own finish takes the empty list's place ("Last step" told nothing, Dec 8 ride).
+        if (next.isEmpty()) FinishLine(snap.stepRemaining)
         for (i in next) {
             val step = w.steps[i]
             val p0 = ridden(step.pctAt(0.0), snap.intensityPct)
