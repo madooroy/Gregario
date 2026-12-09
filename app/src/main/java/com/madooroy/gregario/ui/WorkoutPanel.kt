@@ -502,7 +502,7 @@ private fun HeartZoneBar(z: HeartZones, bpm: Int, label: String?, onTap: () -> U
             val mx = x(bpm.toFloat()); val mw = 3.dp.toPx()
             drawRoundRect(Color(0xFF0A0F16), topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2 - 1.5f, 0f),
                 size = androidx.compose.ui.geometry.Size(mw + 3f, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(mw))
-            drawRoundRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2, 1f),
+            drawRoundRect(TraceHr, topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2, 1f),
                 size = androidx.compose.ui.geometry.Size(mw, size.height - 2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(mw))
         }
         if (label != null) Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Fg, maxLines = 1, softWrap = false)
@@ -522,11 +522,12 @@ internal fun powerBarPosition(pct: Double): Float {
 }
 
 /**
- * The live power on Z1-Z6 in intervals.icu's colours, one equal section each (like [HeartZoneBar]): a white mark for
- * now, a dashed gold mark for the target, and "Z2 · 61%" beside it. The zone the watts are in is bright, the rest dim.
+ * The live power on Z1-Z6 in intervals.icu's colours, one equal section each (like [HeartZoneBar]): a mark in the power
+ * line's blue for now and "Z2 · 61%" beside it (no target mark: a distraction, Marc Dec 9). The zone the watts are in is
+ * bright, the rest dim.
  */
 @Composable
-private fun PowerZoneBar(livePct: Double, targetPct: Double?) {
+private fun PowerZoneBar(livePct: Double) {
     val zone = com.madooroy.gregario.workout.Zone.of(livePct)
     Row(Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -541,16 +542,10 @@ private fun PowerZoneBar(livePct: Double, targetPct: Double?) {
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2))
             }
             val mw = 3.dp.toPx()
-            if (targetPct != null && !targetPct.isNaN()) {
-                // Target: a dashed gold mark, three short dashes over the bar's height.
-                val tx = powerBarPosition(targetPct) * size.width; val dash = size.height / 5
-                for (k in 0 until 3) drawRect(Accent, topLeft = androidx.compose.ui.geometry.Offset(tx - 1f, k * 2 * dash),
-                    size = androidx.compose.ui.geometry.Size(2.dp.toPx(), dash))
-            }
             val mx = powerBarPosition(livePct) * size.width
             drawRoundRect(Color(0xFF0A0F16), topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2 - 1.5f, 0f),
                 size = androidx.compose.ui.geometry.Size(mw + 3f, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(mw))
-            drawRoundRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2, 1f),
+            drawRoundRect(TracePower, topLeft = androidx.compose.ui.geometry.Offset(mx - mw / 2, 1f),
                 size = androidx.compose.ui.geometry.Size(mw, size.height - 2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(mw))
         }
         Text("${zone.name} · ${livePct.roundToInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Fg,
@@ -688,9 +683,8 @@ private fun RideTop(gregario: Gregario, s: PanelState) {
     }
     // Power zones like the heart rate bar below: where the live watts sit, and the target (Marc, Dec 8).
     val barFtp = s.workoutFtp.takeIf { it > 0 } ?: s.ftp
-    val barTarget = if (s.riderControl) null else snap.targetWatts?.let { it + s.shiftOffset }
     val livePct = s.livePower?.takeIf { barFtp > 0 }?.let { it * 100.0 / barFtp }
-    if (livePct != null) PowerZoneBar(livePct, barTarget?.takeIf { barFtp > 0 }?.let { it * 100.0 / barFtp })
+    if (livePct != null) PowerZoneBar(livePct)
     val zones = s.heartZones
     val bpm = s.liveHeartRate
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {

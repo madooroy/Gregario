@@ -7,6 +7,10 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.1.23-test (Dec 9, 2026)
+
+- The zone bars' marks take their line's colour: power blue (like Now and the power line), heart rate coral (like the HR line). The power bar's dashed target mark is gone (a distraction).
+
 ## 0.1.22-test (Dec 8, 2026)
 
 - Fix: Download and install refused real updates on Android 9-12 (the Bike+ runs 10) as "not signed like this Gregario": Android leaves a downloaded APK's newer signing info empty there, so the check now also reads the older signatures, as Grupetto's updater does. 0.1.20 and 0.1.21 can't install updates on the Bike+: install 0.1.22 once from the browser or the laptop.

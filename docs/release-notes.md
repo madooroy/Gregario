@@ -1,3 +1,7 @@
+**New in 0.1.23:**
+
+- The zone bars' marks match the chart lines: blue for power, coral for heart rate. The power bar's target mark is gone.
+
 **New in 0.1.22:**
 
 - Fix: Download and install works again on the Peloton (0.1.20 and 0.1.21 refused updates there; install this one once from the browser).
