@@ -6,9 +6,10 @@ Pick the setup that matches your tablet, then do **Gregario** (all setups).
 
 ### Peloton tablet (Bike or Bike+)
 
-1. **Grupetto:** install and run [Grupetto](https://github.com/doudar/Grupetto) as usual. In its settings, switch on
-   **DirCon**, and on a Bike+ **Bike+ ERG** too. Keep Grupetto running: Gregario rides through it. (On a Peloton Bike,
-   ERG needs a SmartSpin2K; without one, Gregario shows the targets for you to follow with the knob.)
+1. **Grupetto:** install and run [Grupetto](https://github.com/doudar/Grupetto) as usual. In its settings, check
+   that **Network (DirCon)** is on. Keep Grupetto running: Gregario rides through it. On a Bike+, Grupetto switches to
+   ERG by itself when Gregario sends a target. (On a Peloton Bike, ERG needs a SmartSpin2K; without one, Gregario shows
+   the targets for you to follow with the knob.)
 2. Install Gregario on the Peloton tablet (sideload it like Grupetto, for example with OpenPelo).
 3. **With a SmartSpin2K as well:** set it up with its own guide, on the same Wi-Fi as the tablet. Gregario finds it and
    asks before the workout whether to ride through it. Keep Grupetto running with its Bluetooth on: the SmartSpin2K
@@ -30,8 +31,9 @@ Pick the setup that matches your tablet, then do **Gregario** (all setups).
 
 1. Open Gregario. Tap **Grant permission** so it can show its panel over other apps.
 2. On Gregario's screen:
-   - **intervals.icu users:** paste your API key (intervals.icu › Settings › Developer Settings) and tap
-     **Save & test**. Your planned workouts appear on the panel each day. Nothing else to load.
+   - **intervals.icu users:** tap **Connect intervals.icu**, sign in and approve Gregario. Your planned workouts appear on
+     the panel each day. Nothing else to load. (Prefer a key? Tap **Use an API key instead**, paste it from
+     intervals.icu › Settings › Developer Settings, and tap **Save & test**.)
    - **No intervals.icu:** type your FTP and tap **Save FTP**. Add workouts as below.
 
 ## Adding a workout file (.zwo, .mrc, .erg)

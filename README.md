@@ -30,7 +30,7 @@ allows on a paid subscription); otherwise, upload the saved .fit file to Strava 
 
 | Tablet | Bike | What you need | ERG |
 |---|---|---|---|
-| Peloton | Bike+ | Grupetto (DirCon and Bike+ ERG on) | The Bike+ motor, or a SmartSpin2K |
+| Peloton | Bike+ | Grupetto (DirCon on) | The Bike+ motor, or a SmartSpin2K |
 | Peloton | Bike | Grupetto (DirCon on) | With a SmartSpin2K. Without one, Gregario shows each target to follow with the knob |
 | Any other Android tablet | Any bike a SmartSpin2K fits | A SmartSpin2K with a power source paired to it (power meter, power pedals, or the bike's Bluetooth power) | The SmartSpin2K |
 
