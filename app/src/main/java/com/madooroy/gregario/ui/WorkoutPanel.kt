@@ -914,8 +914,8 @@ private fun ChangeFlash(s: PanelState, big: Boolean = true) {
     Row(Modifier.fillMaxWidth().background(if (on) c else c.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
         .padding(horizontal = 10.dp, vertical = if (big) 8.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("NEXT  $nw W", fontSize = if (big) 20.sp else 15.sp, fontWeight = FontWeight.Bold,
-            color = if (on) Color(0xFF0F1115) else Fg, modifier = Modifier.weight(1f))
-        Text("$n", fontSize = if (big) 30.sp else 22.sp, fontWeight = FontWeight.Black, color = if (on) Color(0xFF0F1115) else Fg)
+            color = if (on) onZone(c) else Fg, modifier = Modifier.weight(1f))
+        Text("$n", fontSize = if (big) 30.sp else 22.sp, fontWeight = FontWeight.Black, color = if (on) onZone(c) else Fg)
     }
 }
 
@@ -980,6 +980,8 @@ private fun Finished(gregario: Gregario, s: PanelState) {
         // RPE 1-10 as intervals.icu stores it, grouped into five levels: tap a number,
         // see intervals.icu's own word for it, then Save.
         var rpe by remember { mutableStateOf<Int?>(null) }
+        // A failed save drops back here so it can be retried; still show why (review: the error was only in the saved branch).
+        s.uploadStatus?.takeIf { it.startsWith("Couldn't save") }?.let { Text(it, fontSize = 13.sp, color = NoteFg) }
         Label("HOW HARD WAS IT? (RPE)")
         for ((group, nums) in RPE_GROUPS) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -992,7 +994,7 @@ private fun Finished(gregario: Gregario, s: PanelState) {
                 Box(Modifier.weight(1f).height(34.dp).background(if (on) c else Card, RoundedCornerShape(9.dp))
                     .border(1.dp, if (on) c else Line, RoundedCornerShape(9.dp)).clickable { rpe = n },
                     contentAlignment = Alignment.Center) {
-                    Text("$n", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (on) Color(0xFF0F1115) else Fg)
+                    Text("$n", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (on) onZone(c) else Fg)
                 }
             }
         }
@@ -1055,6 +1057,14 @@ private fun rpeWord(n: Int): String {
 private fun rpeColor(n: Int) = when (n) {
     in 1..3 -> Color(0xFF469C2D); in 4..5 -> Color(0xFFF7CD47); in 6..7 -> Color(0xFFEF8635)
     in 8..9 -> Color(0xFFCB2C4C); else -> Color(0xFF5F36C3)
+}
+
+/** Readable text on a zone/RPE fill: near-black on the light zones, near-white on the dark ones
+ *  (review: near-black on the VO2/anaerobic/neuromuscular colours was ~2.1-2.6:1). */
+private fun onZone(bg: Color): Color {
+    fun lin(c: Float) = if (c <= 0.03928f) c / 12.92f else Math.pow(((c + 0.055) / 1.055).toDouble(), 2.4).toFloat()
+    val l = 0.2126f * lin(bg.red) + 0.7152f * lin(bg.green) + 0.0722f * lin(bg.blue)
+    return if (l > 0.18f) Color(0xFF0F1115) else Color(0xFFF2F5F9)
 }
 
 /** Whole workout as zone-colored blocks, with a marker at [t] (t < 0: no marker). */

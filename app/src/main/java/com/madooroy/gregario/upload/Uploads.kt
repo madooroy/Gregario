@@ -369,8 +369,15 @@ class UploadQueue(private val dir: File) {
     }
 
     private fun prune() {
-        dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }.dropLast(30).forEach { f ->
-            f.delete(); File(dir, f.name.removeSuffix(".json") + ".fit").delete()
+        val all = rides().sortedBy { it.id }                      // oldest first
+        var over = all.size - 30
+        if (over <= 0) return
+        // Never delete a ride that still has an upload pending or failed; only drop the oldest FINISHED ones
+        // (review: the old prune dropped the oldest by date and could delete a rider's unsent rides).
+        for (r in all) {
+            if (over <= 0) break
+            if (r.waiting) continue
+            File(dir, "${r.id}.json").delete(); File(dir, "${r.id}.fit").delete(); over--
         }
     }
 }

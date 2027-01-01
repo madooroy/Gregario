@@ -161,7 +161,7 @@ private fun RidersSection(gregario: Gregario, riders: List<com.madooroy.gregario
 }
 
 /** Panel sizes to cycle through (100% = 280 x 640 px, about an iPhone on the Bike+ screen). */
-internal val PANEL_SIZES = listOf(100, 115, 125, 135, 150)
+internal val PANEL_SIZES = listOf(80, 90, 100, 115, 125, 135, 150)
 internal val PANEL_OPACITY = listOf(100, 85, 70, 55, 40)
 
 /**

@@ -697,7 +697,7 @@ class Gregario private constructor(private val app: android.app.Application) {
         scope.launch {
             val ok = job.await()
             val target = canUpload()
-            mutableState.update { it.copy(uploadStatus = if (!ok) "Couldn't save the ride" else if (target) "Uploading…"
+            mutableState.update { it.copy(rideSaved = ok && it.rideSaved, uploadStatus = if (!ok) "Couldn't save the ride" else if (target) "Uploading…"
                 else "Saved on this tablet: it uploads once intervals.icu or Strava is connected (Settings). Share the file to keep a copy now.") }
             if (ok && target) processUploads()
         }

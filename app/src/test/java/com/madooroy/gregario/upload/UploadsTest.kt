@@ -215,4 +215,34 @@ class UploadsTest {
         assertTrue(old.intervals.isEmpty()); assertFalse(old.intervalsPending)
         dir.deleteRecursively()
     }
+
+    @Test fun `unsent rides are never pruned (review - they were silently deleted past 30)`() {
+        val dir = kotlin.io.path.createTempDirectory("q").toFile()
+        val q = UploadQueue(dir)
+        for (i in 0..35) q.add("2026-%02d".format(i), byteArrayOf(1), "r$i", "d", null, null)   // 36 rides, none uploaded
+        assertEquals(36, q.rides().size)                      // all kept: every one still needs to upload
+        assertTrue(File(dir, "2026-00.fit").exists())         // the oldest unsent ride survives
+        dir.deleteRecursively()
+    }
+
+    @Test fun `prune drops the oldest FINISHED rides but keeps older unsent ones (mixed)`() {
+        val dir = kotlin.io.path.createTempDirectory("q").toFile()
+        val q = UploadQueue(dir)
+        fun put(id: String, finished: Boolean) {
+            File(dir, "$id.fit").writeBytes(byteArrayOf(1))
+            File(dir, "$id.json").writeText(if (finished)
+                """{"name":"$id","description":"","eventId":null,"rpe":null,"icu":"i$id","strava":"s$id","error":null,"icuFailed":false,"stravaFailed":false}"""
+            else """{"name":"$id","description":"","eventId":null,"rpe":null,"icu":null,"strava":null,"error":null,"icuFailed":false,"stravaFailed":false}""")
+        }
+        for (i in 0..2) put("2026-0$i", finished = false)               // 3 oldest rides still waiting to upload
+        for (i in 0..28) put("2026-1%02d".format(i), finished = true)   // 29 finished on top (total 32)
+        q.add("2026-900", byteArrayOf(1), "trigger", "d", null, null)   // 33rd ride triggers prune()
+        // 33 > 30: drop the 3 OLDEST FINISHED; every unsent ride survives (old prune would have deleted 2026-00..02).
+        assertTrue(File(dir, "2026-00.fit").exists())         // oldest unsent kept
+        assertTrue(File(dir, "2026-01.fit").exists())
+        assertTrue(File(dir, "2026-02.fit").exists())
+        assertFalse(File(dir, "2026-100.fit").exists())       // oldest finished dropped
+        assertEquals(30, q.rides().size)
+        dir.deleteRecursively()
+    }
 }
