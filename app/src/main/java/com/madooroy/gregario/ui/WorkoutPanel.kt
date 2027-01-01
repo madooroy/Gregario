@@ -1086,13 +1086,13 @@ private fun Strip(w: Workout, t: Double, modifier: Modifier,
 }
 
 private val TracePower = Color(0xFF4FC3F7)   // light blue: power (3-s average in the strip, 1-s in the zoom)
-private val TraceHr = Color(0xFFF28B82)      // coral: heart rate, thin
-private val TraceCad = Color(0xFF8FD9A8)     // green: cadence, thin
+private val TraceHr = Color(0xFFF28B82)      // coral: heart rate
+private val TraceCad = Color(0xFF8FD9A8)     // green: cadence
 // Heart rate and cadence low in the chart, each on its own scale from 0
 // (150 bpm sits about a third of the way up, 90 rpm about a quarter), so they stay below the power blocks.
 private const val HR_TOP = 400f; private const val CAD_TOP = 350f
 
-/** The ride's light-blue power line (3-s in the strip, 1-s in the zoom; workout's % FTP scale), thin coral heart-rate and green cadence lines (own scales). */
+/** The ride's light-blue power line (3-s in the strip, 1-s in the zoom; workout's % FTP scale), plus coral heart-rate and green cadence lines at the same weight, eased back so power reads first (own scales). */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTrace(
     trace: List<com.madooroy.gregario.session.TracePoint>, from: Float, span: Float, maxPct: Double, thin: Boolean) {
     val h = size.height; val wd = size.width
@@ -1118,9 +1118,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTrace(
         } else cOpen = false
         prevT = p.t
     }
-    drawPath(cad, TraceCad.copy(alpha = .85f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (thin) 1f else 1.5f))
-    drawPath(hr, TraceHr, style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (thin) 1f else 1.5f))
-    drawPath(power, TracePower, style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (thin) 1.5f else 2.5f))
+    // Power, heart rate and cadence at the SAME line weight; power stays visually first via full opacity and being
+    // drawn last (on top), with HR and cadence eased back a little (Marc, Jan 1).
+    val lw = if (thin) 1.5f else 2.5f
+    drawPath(cad, TraceCad.copy(alpha = .70f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = lw))
+    drawPath(hr, TraceHr.copy(alpha = .70f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = lw))
+    drawPath(power, TracePower, style = androidx.compose.ui.graphics.drawscope.Stroke(width = lw))
 }
 
 /** The current step with ~75 s before and ~105 s after, FTP line dashed. */
