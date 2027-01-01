@@ -1,3 +1,11 @@
+**New in 0.2.0:**
+
+- Fix: a ride still waiting to upload could be deleted once you had more than 30 saved. Unsent rides are now always kept until they upload.
+- If a ride fails to save, you can try again — and the panel tells you it didn't save, instead of quietly returning to Save.
+- Two smaller panel sizes, 80% and 90%, for a more compact overlay.
+- On the ride chart, power, heart rate and cadence share one line weight now, with power still standing out.
+- The step countdown and the effort (RPE) buttons read more clearly on the harder-zone colours.
+
 **New in 0.1.23:**
 
 - The zone bars' marks match the chart lines: blue for power, coral for heart rate. The power bar's target mark is gone.

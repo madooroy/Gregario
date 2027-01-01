@@ -7,6 +7,14 @@ docs/release-notes.md, then push the tag (vX.Y.Z-test, then vX.Y.Z once ridden).
 
 (nothing yet)
 
+## 0.2.0 (Jan 1, 2027)
+
+- Fix (data loss): the ride queue kept only the newest 30 by date and could delete a rider's oldest UNSENT rides (offline, or an upload destination that keeps failing). prune() now keeps every ride still waiting to upload and drops only the oldest finished ones past 30. +2 regression tests.
+- A failed ride save can be retried: saveRide resets rideSaved on the async write-failure path, and the finish screen shows "Couldn't save" on the retry screen (was only in the saved state).
+- Panel sizes add 80 and 90 (floor 80): PANEL_SIZES = 80/90/100/115/125/135/150, default still 125.
+- Ride chart: power, heart rate and cadence lines share one weight (was power 1.5/2.5, HR+cadence 1/1.5); power stays first via full opacity and drawing last, HR/cadence eased to .70 alpha.
+- The 3-2-1 countdown flash and the selected RPE button pick text colour by zone luminance, readable on the VO2/anaerobic/neuromuscular colours (were ~2.1-2.6:1).
+
 ## 0.1.23-test (Dec 9, 2026)
 
 - The zone bars' marks take their line's colour: power blue (like Now and the power line), heart rate coral (like the HR line). The power bar's dashed target mark is gone (a distraction).
